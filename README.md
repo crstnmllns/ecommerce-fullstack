@@ -1,0 +1,113 @@
+# E-Commerce Full Stack
+
+Aplicación web de comercio electrónico construida con React y Node.js. Incluye un catálogo de productos, registro e inicio de sesión, carrito en el navegador y creación de una sesión de pago con Stripe Checkout. El backend ofrece una API REST y guarda usuarios y productos en MongoDB.
+
+> El proyecto cubre flujos básicos de demostración. No implementa persistencia de pedidos, confirmación de pagos mediante webhook ni actualización de inventario.
+
+## Tecnologías
+
+| Área | Lenguajes y herramientas |
+|---|---|
+| Lenguaje | JavaScript con módulos ES; JSX para componentes de React. |
+| Frontend | React 18, React Router 6, Vite 4, Axios y Tailwind CSS 3. |
+| Backend | Node.js y Express 5. |
+| Base de datos | MongoDB con Mongoose 8. |
+| Autenticación | JSON Web Token (JWT) y bcryptjs para el hash de contraseñas. |
+| Pagos | Stripe Checkout mediante Stripe Node y Stripe.js. |
+
+El frontend está en [`frontend/`](./frontend/) y el servidor/API en [`backend/`](./backend/). Sus dependencias y scripts se declaran de forma independiente en [`frontend/package.json`](./frontend/package.json) y [`backend/package.json`](./backend/package.json).
+
+## Funcionalidades principales
+
+- Consulta del catálogo y detalle de productos.
+- Registro e inicio de sesión con token JWT.
+- Carrito de compras mantenido en memoria en el navegador.
+- Creación, edición y eliminación de productos para usuarios autenticados.
+- Inicio de una sesión de Stripe Checkout y páginas de retorno de éxito/cancelación.
+
+La autenticación de las operaciones de productos solo comprueba que exista un token; el backend no distingue permisos administrativos por rol. El catálogo, carrito y pagos deben considerarse una implementación básica, no un flujo transaccional de producción.
+
+## Requisitos
+
+- Node.js y npm instalados.
+- Acceso a una instancia de MongoDB local o remota.
+- Claves de Stripe si se desea probar el checkout.
+
+## Configuración
+
+### Backend
+
+Crea `backend/.env` (no subas este archivo al repositorio) y configura:
+
+```dotenv
+PORT=5000
+MONGO_URI=<URI_DE_MONGODB>
+JWT_SECRET=<SECRETO_ALEATORIO_LARGO>
+STRIPE_SECRET_KEY=<CLAVE_SECRETA_DE_STRIPE>
+```
+
+`MONGO_URI` y `JWT_SECRET` son necesarios para la aplicación. `STRIPE_SECRET_KEY` se requiere para crear sesiones de pago. Usa las credenciales de prueba de Stripe durante el desarrollo.
+
+### Frontend
+
+Crea `frontend/.env`:
+
+```dotenv
+VITE_API_URL=http://localhost:5173/api
+VITE_STRIPE_PUBLISHABLE_KEY=<CLAVE_PUBLICABLE_DE_STRIPE>
+```
+
+La configuración de Vite reenvía las solicitudes `/api` a `http://localhost:5000` durante el desarrollo. Por eso `VITE_API_URL` debe incluir `/api`; también puedes apuntar directamente a `http://localhost:5000/api`.
+
+Las variables con prefijo `VITE_` se incluyen en el código enviado al navegador. No pongas en ellas claves secretas, contraseñas ni credenciales de MongoDB. La clave secreta de Stripe y `JWT_SECRET` solo deben configurarse en el backend.
+
+## Instalación y ejecución
+
+Instala y arranca el backend desde una terminal:
+
+```bash
+cd backend
+npm install
+npm run dev
+```
+
+En otra terminal, instala y arranca el frontend:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Vite muestra en la terminal la dirección local de la aplicación (normalmente `http://localhost:5173`). El backend escucha en el puerto `5000` de forma predeterminada. Mantén ambas terminales ejecutándose mientras trabajas.
+
+No hay un script en la raíz que inicie ambos procesos a la vez.
+
+## Scripts disponibles
+
+| Directorio | Comando | Descripción |
+|---|---|---|
+| `backend/` | `npm run dev` | Inicia el servidor con Nodemon para desarrollo. |
+| `backend/` | `npm start` | Inicia el servidor con Node.js. |
+| `frontend/` | `npm run dev` | Inicia el servidor de desarrollo de Vite. |
+| `frontend/` | `npm run build` | Genera el build de producción del frontend. |
+| `frontend/` | `npm run preview` | Previsualiza localmente el build generado. |
+
+## API disponible
+
+Las rutas del backend están montadas bajo el prefijo `/api`:
+
+| Método | Ruta | Uso |
+|---|---|---|
+| `POST` | `/api/auth/signup` | Registrar una cuenta. |
+| `POST` | `/api/auth/login` | Iniciar sesión y obtener JWT. |
+| `GET` | `/api/products` | Consultar productos. |
+| `GET` | `/api/products/:id` | Consultar un producto. |
+| `POST` | `/api/products` | Crear un producto; requiere token. |
+| `PUT` | `/api/products/:id` | Actualizar un producto; requiere token. |
+| `DELETE` | `/api/products/:id` | Eliminar un producto; requiere token. |
+| `POST` | `/api/payments/create-checkout-session` | Crear una sesión de Stripe Checkout. |
+
+## Notas de despliegue
+
+El frontend puede compilarse con `npm run build` desde `frontend/`. El repositorio no incluye una guía integral ni configuración de despliegue del backend. Para otro entorno, configura `VITE_API_URL`, las variables del backend, el dominio permitido por CORS en [`backend/src/server.js`](./backend/src/server.js) y el fallback para rutas SPA en el hosting del frontend. No incluyas secretos en el bundle del frontend ni en el repositorio.
