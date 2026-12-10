@@ -37,7 +37,13 @@ La autenticación de las operaciones de productos solo comprueba que exista un t
 
 ### Backend
 
-Crea `backend/.env` (no subas este archivo al repositorio) y configura:
+Copia `backend/.env.example` como `backend/.env` y ajusta sus valores para tu entorno. No subas `backend/.env` al repositorio: Git lo ignora.
+
+```powershell
+Copy-Item backend/.env.example backend/.env
+```
+
+El archivo debe contener:
 
 ```dotenv
 PORT=5000
@@ -46,11 +52,11 @@ JWT_SECRET=<SECRETO_ALEATORIO_LARGO>
 STRIPE_SECRET_KEY=<CLAVE_SECRETA_DE_STRIPE>
 ```
 
-`MONGO_URI` y `JWT_SECRET` son necesarios para la aplicación. `STRIPE_SECRET_KEY` se requiere para crear sesiones de pago. Usa las credenciales de prueba de Stripe durante el desarrollo.
+`MONGO_URI` y `JWT_SECRET` son necesarios para la aplicación. `STRIPE_SECRET_KEY` se requiere para crear sesiones de pago. Reemplaza los valores de ejemplo; usa las credenciales de prueba de Stripe durante el desarrollo. No compartas ni confirmes el archivo `.env`.
 
 ### Frontend
 
-Crea `frontend/.env`:
+Crea `frontend/.env` (Git también lo ignora) con estos valores:
 
 ```dotenv
 VITE_API_URL=http://localhost:5173/api

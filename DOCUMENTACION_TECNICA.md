@@ -1,0 +1,735 @@
+# Documentación técnica integral
+
+## E-Commerce Full Stack
+
+> Análisis basado en el código presente en el repositorio. Se diferencia entre capacidades implementadas, limitaciones observables y recomendaciones; no se atribuyen al proyecto funcionalidades que no aparecen en el código.
+
+## Índice
+
+1. [Descripción general](#1-descripción-general-del-proyecto)
+2. [Stack tecnológico](#2-stack-tecnológico)
+3. [Arquitectura](#3-arquitectura-del-proyecto)
+4. [Frontend](#4-análisis-del-frontend)
+5. [Backend](#5-análisis-del-backend)
+6. [Base de datos](#6-base-de-datos)
+7. [Funcionalidades de e-commerce](#7-funcionalidades-del-e-commerce)
+8. [Seguridad](#8-seguridad)
+9. [Flujos principales](#9-flujo-completo-de-funcionamiento)
+10. [Instalación y ejecución](#10-instalación-y-ejecución)
+11. [Buenas prácticas y decisiones técnicas](#11-buenas-prácticas-y-decisiones-técnicas)
+12. [Oportunidades de mejora](#12-oportunidades-de-mejora)
+13. [Glosario](#13-glosario-técnico)
+14. [Preparación para entrevista](#14-preparación-para-entrevista-técnica)
+
+---
+
+## 1. Descripción general del proyecto
+
+El repositorio implementa una tienda web de demostración con una arquitectura cliente-servidor. El frontend permite navegar un catálogo, consultar el detalle de productos, mantener un carrito temporal, crear una cuenta e iniciar sesión. El backend expone una API HTTP con Express, persiste usuarios y productos en MongoDB mediante Mongoose, firma tokens JWT y puede crear sesiones de pago de Stripe Checkout.
+
+### Problema y propósito
+
+El proyecto reúne en una aplicación los flujos básicos de una tienda en línea: catálogo, autenticación, operaciones de mantenimiento de productos y redirección a una pasarela de pago. Es útil como ejercicio/prototipo Full Stack para mostrar la integración de React con una API Node.js, persistencia documental y un proveedor externo de pagos.
+
+El código no implementa un ciclo de comercio completo de producción: no persiste pedidos, no registra el resultado del pago, no actualiza existencias y no incluye panel administrativo con autorización de roles. Por ello, las páginas de éxito/cancelación son pantallas informativas, no una confirmación de estado transaccional.
+
+### Capacidades observadas
+
+| Capacidad | Estado en el código |
+|---|---|
+| Navegación a inicio y catálogo | Implementada |
+| Consulta de productos y detalle | Implementada mediante API |
+| Registro e inicio de sesión | Implementados; sin flujos de recuperación o verificación |
+| Autenticación JWT | Implementada en backend para escritura de productos |
+| Rol de usuario | El campo y el claim JWT existen; no se usa para autorizar acciones |
+| Carrito | Implementado en estado React en memoria; se pierde al recargar |
+| Crear, editar y eliminar productos | API protegida por token; interfaz los muestra a todo usuario que el frontend considere conectado |
+| Crear sesión Stripe Checkout | Implementado; los importes se reciben del navegador |
+| Confirmación verificable de pago | No implementada: no hay webhook ni consulta de sesión |
+| Pedidos e historial | No implementados |
+| Gestión de inventario | Solo hay campo `stock`; no hay descuento ni validación de stock |
+| Notificaciones de interfaz | No se observa una librería ni un patrón de notificación; los errores suelen ir a consola |
+
+### Interacción entre módulos
+
+1. React Router presenta las páginas y los contextos comparten usuario/token y carrito.
+2. Las páginas llaman a una instancia Axios configurada en `frontend/src/services/api.js`.
+3. El servidor Express monta rutas bajo `/api/auth`, `/api/products` y `/api/payments`.
+4. Los servicios backend ejecutan operaciones de Mongoose sobre las colecciones `users` y `products`.
+5. En el pago, el frontend envía los artículos a la API; el backend solicita a Stripe una sesión y el navegador es redirigido a Checkout.
+
+---
+
+## 2. Stack tecnológico
+
+Las versiones indicadas son los rangos declarados en los manifiestos (`package.json`), no necesariamente la versión exacta instalada en un entorno determinado.
+
+| Tecnología | Qué aporta y por qué está aquí | Ubicación/evidencia |
+|---|---|---|
+| JavaScript con módulos ES | Lenguaje del frontend y backend; `import`/`export` permite separar módulos. | `frontend/src/**/*.jsx`; backend declara `"type": "module"` en `backend/package.json`. |
+| Node.js | Entorno de ejecución del servidor. | Scripts `start` y `dev` en `backend/package.json`. |
+| Express `^5.1.0` | Framework HTTP; configura middleware y agrupa endpoints. | `backend/src/server.js`, `backend/src/routes/`. |
+| React `^18.2.0` y React DOM | Construcción de interfaz con componentes y estado. | `frontend/src/App.jsx`, `frontend/src/main.jsx`; dependencias en `frontend/package.json`. |
+| React Router DOM `^6.30.0` | Enrutamiento del lado del cliente sin recargar la aplicación. | `BrowserRouter` en `frontend/src/main.jsx`, rutas en `frontend/src/App.jsx`. |
+| Vite `^4.5.14` y plugin React | Servidor de desarrollo y compilación del frontend; el plugin procesa JSX. | `frontend/vite.config.js`, scripts de `frontend/package.json`. |
+| Axios `^1.9.0` | Cliente HTTP utilizado para invocar la API. | Instancia en `frontend/src/services/api.js`; uso en páginas y contextos. |
+| MongoDB y Mongoose `^8.15.0` | Base documental y ODM para definir esquemas y ejecutar consultas. | `backend/src/config/db.js`, `backend/src/models/`. |
+| JSON Web Token (`jsonwebtoken ^9.0.2`) | Firma/verificación del token de autenticación. | `backend/src/services/authService.js`, `backend/src/middleware/auth.js`. |
+| bcryptjs `^3.0.2` | Hash de contraseña y comparación durante login. | Hook y método en `backend/src/models/User.js`. |
+| Stripe Node `^18.1.1` | Creación de sesiones de Stripe Checkout en el servidor. | `backend/src/controllers/paymentController.js`. |
+| Stripe.js `^1.49.0` | Redirección del navegador a Checkout con el identificador de sesión. | `frontend/src/pages/Checkout.jsx`. |
+| `@stripe/react-stripe-js ^2.1.0` | Dependencia disponible para integración Stripe en React; no se importa en el código observado. | `frontend/package.json`. |
+| CORS `^2.8.5` | Restringe orígenes permitidos en solicitudes de navegador. | Configuración en `backend/src/server.js`. |
+| dotenv `^16.5.0` | Carga variables desde `.env` en backend. | `backend/src/server.js`, `backend/src/config/config.js`, `backend/src/config/db.js`. |
+| Tailwind CSS `^3.3.2` | Estilos utilitarios y breakpoints responsive. | Clases JSX y directivas en `frontend/src/index.css`; configuración en `frontend/tailwind.config.js`. |
+| PostCSS y Autoprefixer | Procesamiento de CSS y prefijos de compatibilidad. | `frontend/postcss.config.js`, dependencias de desarrollo. |
+| Nodemon `^3.1.10` | Reinicio del servidor durante desarrollo. | Script `dev` en `backend/package.json`. |
+
+No se identifica TypeScript, un framework de pruebas, Docker, una herramienta de migraciones, ni una librería de formularios/validación declarada. Tampoco existe una configuración de despliegue de backend visible en el inventario; `frontend/public/_redirects` configura el fallback de rutas SPA en un hosting compatible, pero no documenta por sí solo el despliegue integral.
+
+---
+
+## 3. Arquitectura del proyecto
+
+### Vista general
+
+La aplicación tiene una separación lógica en dos proyectos npm: el frontend y el backend. El frontend es una SPA (aplicación de página única) que se sirve como contenido estático; el backend es una API REST JSON. MongoDB almacena usuarios y productos. Stripe es un servicio externo utilizado para alojar el flujo de checkout.
+
+```mermaid
+flowchart LR
+    U[Usuario / navegador] --> SPA[React SPA<br/>Vite + React Router]
+    SPA -->|HTTP JSON vía Axios| API[Express API<br/>/api/auth, /api/products, /api/payments]
+    API -->|Mongoose| DB[(MongoDB)]
+    API -->|Stripe SDK: crear sesión| ST[Stripe Checkout]
+    SPA -->|Stripe.js: redirigir por sessionId| ST
+    ST -->|success_url / cancel_url| SPA
+```
+
+El diagrama representa la integración programada. No existe en el código un callback/webhook de Stripe que confirme el pago al backend.
+
+### Organización por capas en el servidor
+
+```mermaid
+flowchart TD
+    R[Solicitud HTTP] --> M[CORS y express.json]
+    M --> RT[Rutas Express]
+    RT -->|auth/products| AU[Middleware JWT, cuando aplica]
+    AU --> C[Controller]
+    RT --> C
+    C --> S[Service]
+    S --> MO[Modelo Mongoose]
+    MO --> DB[(MongoDB)]
+    C --> RESP[Respuesta JSON]
+    C -. error con next .-> EH[Middleware errorHandler]
+    EH --> RESP
+    C -->|payments| STR[Stripe API]
+```
+
+El patrón es una separación de responsabilidades por rutas, controladores, servicios y modelos, pero no se aplica de forma uniforme: el controlador de pagos llama directamente al SDK de Stripe y gestiona su propio error.
+
+### Comunicación y prefijo de API
+
+El backend monta rutas con el prefijo `/api` en `backend/src/server.js`, mientras el frontend configura `baseURL` desde `import.meta.env.VITE_API_URL` en `frontend/src/services/api.js`. Las llamadas agregan rutas como `/products` y `/auth/login`. Por tanto, en local `VITE_API_URL` debe apuntar, por ejemplo, a `http://localhost:5173/api` (aprovechando el proxy de Vite) o a `http://localhost:5000/api` (llamada directa con CORS). Si se deja sin definir, las rutas Axios quedan como `/products`, `/auth/login`, etc.; no coinciden con `/api/...` en el backend ni activan el proxy que solo atiende `/api`.
+
+El proxy de `frontend/vite.config.js` reenvía `/api` a `http://localhost:5000`, pero no reescribe prefijos. En despliegue, `VITE_API_URL` debe indicar la URL base correcta incluyendo `/api`.
+
+---
+
+## 4. Análisis del frontend
+
+### Estructura
+
+| Ruta | Responsabilidad |
+|---|---|
+| `frontend/src/main.jsx` | Punto de entrada; crea el root React, monta `BrowserRouter`, `App` y CSS global. |
+| `frontend/src/App.jsx` | Define proveedores globales, encabezado y rutas de páginas. |
+| `frontend/src/components/Header.jsx` | Marca, enlaces de navegación, contador de artículos y acciones de sesión. |
+| `frontend/src/context/AuthContext.jsx` | Estado y acciones de autenticación compartidos. |
+| `frontend/src/context/CartContext.jsx` | Estado y operaciones del carrito compartidos. |
+| `frontend/src/services/api.js` | Crea una instancia Axios con base URL de entorno. |
+| `frontend/src/pages/` | Pantallas de inicio, catálogo, detalle, formularios, perfil y estados del checkout. |
+| `frontend/src/index.css` | Carga las capas base, componentes y utilidades de Tailwind. |
+| `frontend/tailwind.config.js` | Define los archivos que Tailwind debe inspeccionar. |
+| `frontend/vite.config.js` | Habilita plugin React y proxy de desarrollo para `/api`. |
+
+### Montaje, rutas y navegación
+
+`frontend/src/main.jsx` usa `React.StrictMode` y `BrowserRouter`. En `frontend/src/App.jsx`, `AuthProvider` envuelve a `CartProvider`; ambos rodean `Header` y las rutas. La aplicación registra `/`, `/products`, `/product/:id`, `/login`, `/signup`, `/profile`, `/checkout`, `/products/new`, `/products/:id/edit`, `/success` y `/cancel`.
+
+No se observa un componente de ruta protegida: rutas de perfil/formulario se pueden abrir directamente, y el formulario solo presenta “Acceso denegado” si el estado React no tiene usuario. La protección real de modificaciones de producto está en el middleware backend, no en el router de React.
+
+### Estado y componentes reutilizables
+
+- `AuthContext` expone `user`, `login`, `signup` y `logout`. Mantiene el token en `localStorage` y coloca `Authorization: Bearer ...` en los defaults de Axios cuando cambia `token`.
+- `CartContext` mantiene `items`, `addToCart`, `removeFromCart` y `total`. Si se añade de nuevo un producto con el mismo `_id`, incrementa su propiedad `qty`.
+- `Header` reutiliza esos contextos y presenta `items.length` como cantidad del carrito. Es un número de líneas de producto distintas, no la suma de cantidades.
+- El carrito y el usuario no se persisten de forma integral. El token sobrevive a una recarga, pero `user` se inicializa como `null` y no se consulta un endpoint “me” para restaurarlo. Por esto, tras recargar, la interfaz puede mostrar al visitante como desconectado aunque el token se encuentre guardado.
+
+### Páginas
+
+- `frontend/src/pages/Home.jsx`: bienvenida y enlace al catálogo.
+- `frontend/src/pages/Products.jsx`: obtiene la lista, muestra tarjetas, permite agregar al carrito y, si `user` existe, ofrece crear/editar/eliminar.
+- `frontend/src/pages/ProductDetail.jsx`: consulta producto por ID, muestra imagen/descripción/precio y acciones de carrito y mantenimiento.
+- `frontend/src/pages/ProductForm.jsx`: un formulario único para crear y editar, con precarga por ID. Convierte `price` y `stock` a números antes de enviar.
+- `frontend/src/pages/SignUp.jsx` y `frontend/src/pages/Login.jsx`: capturan datos básicos y delegan operaciones al contexto.
+- `frontend/src/pages/Profile.jsx`: muestra nombre/email de `user` si el contexto lo contiene; no solicita datos al backend.
+- `frontend/src/pages/Checkout.jsx`: muestra artículos y total calculados localmente, elimina líneas y crea la sesión Stripe.
+- `frontend/src/pages/Success.jsx` y `frontend/src/pages/Cancel.jsx`: muestran pantallas fijas para los resultados de retorno.
+
+### API, formularios, validación y errores
+
+Las llamadas usan Axios a través de `frontend/src/services/api.js`. El listado y detalle manejan fallos con `console.error`; el alta/edición también captura y escribe a consola; la eliminación y el inicio de sesión/registro no presentan un manejo de error visible consistente. No se observa estado de error dedicado, toast, banner, reintento ni indicador de carga general.
+
+Los formularios usan controles HTML (`required`, `type="email"`, `type="password"`, `type="number"`) y estado React controlado. Son validaciones de navegador; el servidor no implementa validación de esquema de entrada explícita. Los campos de `ProductForm` se generan desde nombres de campo y todos quedan como requeridos desde el cliente, aunque algunos campos del esquema Mongo no lo son.
+
+Ejemplo real del cálculo de subtotal en `frontend/src/context/CartContext.jsx`:
+
+```jsx
+const total = items.reduce((sum, i) => sum + i.price * i.qty, 0);
+```
+
+Este total sirve para presentar la interfaz, pero no debe ser fuente autoritativa del importe de una venta: el cliente puede modificar los datos enviados.
+
+### Estilos y responsive
+
+Se usan utilidades Tailwind directamente en JSX, por ejemplo `grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4` en `frontend/src/pages/Products.jsx`, además de contenedores flexibles y breakpoints en la vista de detalle. La intención es adaptar catálogo y producto a distintos tamaños.
+
+En `frontend/src/components/Header.jsx` el menú de navegación usa `hidden md:flex`, pero la variable `menuOpen` y `setMenuOpen` no controlan ningún botón/renderizado. En consecuencia, los enlaces del nav no aparecen en pantallas pequeñas; el comportamiento móvil del encabezado está incompleto.
+
+---
+
+## 5. Análisis del backend
+
+### Inicio y configuración del servidor
+
+`backend/src/server.js` carga dotenv, crea Express, configura CORS para `http://localhost:5173` y `https://e-full-stack.netlify.app`, permite solicitudes sin `Origin`, activa `express.json()`, inicia la conexión a MongoDB, monta las rutas y finalmente el middleware de errores. El puerto es `process.env.PORT || 5000`.
+
+La llamada `connectDB()` no se espera antes de `app.listen()`: el proceso empieza a escuchar mientras la conexión se completa. `backend/src/config/db.js` termina el proceso si falla la conexión, pero puede haber una ventana inicial de solicitudes antes de que MongoDB esté listo.
+
+`backend/src/config/config.js` centraliza puerto, URI Mongo, secreto JWT y clave secreta Stripe. Algunos módulos usan esta configuración y otros consultan `process.env` directamente.
+
+### Rutas y operaciones
+
+Todas las rutas API llevan prefijo `/api` por el montaje en `backend/src/server.js`.
+
+| Método | Ruta completa | Middleware | Resultado esperado |
+|---|---|---|---|
+| POST | `/api/auth/signup` | — | Crear usuario; respuesta 201 `{ msg: 'Usuario creado' }`. |
+| POST | `/api/auth/login` | — | Validar credenciales y devolver token y datos públicos del usuario. |
+| GET | `/api/products` | — | Devolver todos los productos. |
+| GET | `/api/products/:id` | — | Buscar producto por ID. |
+| POST | `/api/products` | `isAuth` | Crear producto. |
+| PUT | `/api/products/:id` | `isAuth` | Actualizar producto. |
+| DELETE | `/api/products/:id` | `isAuth` | Eliminar producto. |
+| POST | `/api/payments/create-checkout-session` | — | Crear sesión Stripe Checkout con los artículos recibidos. |
+
+Definiciones en `backend/src/routes/auth.js`, `backend/src/routes/products.js` y `backend/src/routes/payments.js`.
+
+### Controllers, services y modelos
+
+- Los controladores de autenticación (`backend/src/controllers/authController.js`) llaman a `authService`, responden con códigos JSON y delegan excepciones con `next(error)`.
+- `backend/src/services/authService.js` crea usuarios, verifica el hash, genera JWT y omite la contraseña en el objeto del usuario de respuesta.
+- Los controladores de productos (`backend/src/controllers/productController.js`) adaptan parámetros/JSON a los servicios.
+- `backend/src/services/productService.js` usa Mongoose para `save`, `find`, `findById`, `findByIdAndUpdate` y `findByIdAndDelete`.
+- `backend/src/controllers/paymentController.js` integra Stripe directamente: construye `line_items`, usa moneda `CLP` y devuelve el `sessionId`.
+
+### Recorrido de petición
+
+Para, por ejemplo, crear un producto:
+
+1. El formulario envía `POST /products` con Axios; la URL base configurada debe incluir `/api`.
+2. Express aplica CORS y analiza el JSON.
+3. `backend/src/server.js` dirige la solicitud al router montado en `/api/products`.
+4. `backend/src/routes/products.js` ejecuta `isAuth`.
+5. `backend/src/middleware/auth.js` extrae el token Bearer, lo verifica y asigna los claims a `req.user`.
+6. `productController.createProduct` invoca `productService.create`.
+7. `productService` crea y guarda un documento Mongoose `Product`.
+8. El controller responde `201` con el documento creado. Si falla, pasa el error al middleware global `errorHandler`.
+
+El handler global (`backend/src/middleware/errorHandler.js`) registra `err.stack` y devuelve `err.status || 500` con un mensaje JSON. Los errores de autenticación se responden directamente con 401 en `isAuth`. El controller de pagos, en cambio, captura errores y devuelve `500` con `err.message`, evitando el handler común.
+
+Ejemplo real de delegación de errores en `backend/src/controllers/productController.js`:
+
+```js
+export const getAllProducts = async (req, res, next) => {
+  try {
+    const list = await productService.getAll();
+    res.json(list);
+  } catch (err) {
+    next(err);
+  }
+};
+```
+
+### Validación y autorización
+
+La validación observada depende principalmente de `required` en algunos campos Mongoose y validaciones HTML en el frontend. No hay middleware de validación de payload, normalización explícita de email, límites de tamaño configurados más allá de los valores por defecto de Express ni verificación de formato de IDs en rutas.
+
+`isAuth` autentica que el token sea válido, pero no comprueba el rol ni la propiedad del recurso. Aunque el token incluye `role`, cualquier cuenta que consiga un token puede intentar crear, actualizar o borrar cualquier producto. La ocultación de controles en React no sustituye autorización de servidor.
+
+El servicio de producto devuelve directamente el resultado de `findById`/`findByIdAndUpdate`; los controllers no convierten un resultado `null` en 404. Un ID válido sin documento puede producir una respuesta `200` con `null`, mientras que un ID mal formado puede generar un error Mongoose que termina como 500. Un manejo más preciso debería distinguir “no encontrado” de “error interno”.
+
+---
+
+## 6. Base de datos
+
+### Tecnología y conexión
+
+La persistencia es MongoDB, conectada mediante Mongoose. `backend/src/config/db.js` usa `mongoose.connect(process.env.MONGO_URI)`; por tanto, se necesita una URI válida suministrada por entorno. No se incluyen migraciones ni semilla de datos en el código analizado.
+
+### Modelos y campos
+
+| Modelo/colección Mongoose | Campos | Reglas observadas |
+|---|---|---|
+| `User` / `users` | `name`, `email`, `password`, `role`, timestamps | `name`, `email`, `password` requeridos; `email` único; `role` predeterminado a `user`; contraseña se hashea en hook `pre('save')`. |
+| `Product` / `products` | `name`, `description`, `price`, `imageURL`, `stock`, timestamps | `name` y `price` requeridos; `stock` predeterminado a 0; no se ven mínimos, máximos, tipo monetario entero ni validación de stock. |
+
+Los esquemas se encuentran en `backend/src/models/User.js` y `backend/src/models/Product.js`. Ambos habilitan `timestamps`, agregando marcas de creación y actualización.
+
+### Relaciones y consultas
+
+No hay referencias `ObjectId`, `populate` ni relaciones declaradas entre usuarios y productos. Tampoco existe modelo de orden/compra, por lo que no hay relación persistida entre comprador, productos, pago e inventario.
+
+Operaciones CRUD de producto:
+
+- Crear: `new Product(data).save()` en `backend/src/services/productService.js`.
+- Leer colección: `Product.find()`.
+- Leer por ID: `Product.findById(id)`.
+- Actualizar: `Product.findByIdAndUpdate(id, data, { new: true })`.
+- Eliminar: `Product.findByIdAndDelete(id)`.
+
+La actualización no solicita `runValidators: true`, así que no debe asumirse que las validaciones del esquema se vuelven a aplicar en cada `findByIdAndUpdate`. No se implementan paginación, búsqueda, filtros, ordenación ni control transaccional.
+
+```mermaid
+erDiagram
+    USER {
+        ObjectId _id
+        string name
+        string email UK
+        string password_hash
+        string role
+        datetime createdAt
+        datetime updatedAt
+    }
+    PRODUCT {
+        ObjectId _id
+        string name
+        string description
+        number price
+        string imageURL
+        number stock
+        datetime createdAt
+        datetime updatedAt
+    }
+```
+
+El diagrama muestra las dos colecciones y sus campos, sin conectarlas porque **no existe** una relación de negocio persistida entre ellas. Usuario y producto son documentos independientes.
+
+---
+
+## 7. Funcionalidades del e-commerce
+
+### Catálogo y detalle de producto
+
+- **Qué hace:** consulta productos y muestra una tarjeta o página de detalle.
+- **Frontend:** `frontend/src/pages/Products.jsx`, `frontend/src/pages/ProductDetail.jsx`.
+- **API:** `GET /api/products` y `GET /api/products/:id`, declaradas en `backend/src/routes/products.js`.
+- **Persistencia:** documentos `Product`; el servicio usa `find`/`findById`.
+- **Límite:** no hay paginación, búsqueda/filtro ni tratamiento visual específico de producto no encontrado; errores de fetch van a consola.
+
+### Registro, login y perfil
+
+- **Qué hace:** registro guarda una cuenta; login valida credenciales y recibe JWT; perfil muestra nombre/email almacenados en contexto.
+- **Frontend:** `frontend/src/pages/SignUp.jsx`, `frontend/src/pages/Login.jsx`, `frontend/src/pages/Profile.jsx`, `frontend/src/context/AuthContext.jsx`.
+- **Backend:** `POST /api/auth/signup`, `POST /api/auth/login`, controladores y `authService`.
+- **Datos:** `User` con hash de contraseña, email único y role default.
+- **Límite:** no hay endpoint de usuario actual, recuperación de contraseña, verificación de correo ni manejo de sesiones persistidas en servidor. El perfil depende del estado local de React y no rehidrata el objeto `user` después de recargar.
+
+### Carrito
+
+- **Qué hace:** agrupa productos en el cliente, incrementa `qty`, permite quitar y calcula importe.
+- **Frontend:** `frontend/src/context/CartContext.jsx`, acciones en `frontend/src/pages/Products.jsx` y `frontend/src/pages/ProductDetail.jsx`, presentación en `frontend/src/pages/Checkout.jsx`.
+- **Backend/modelo:** no participa ni existe modelo de carrito.
+- **Límite:** estado en memoria, sin persistencia, cantidades máximas, validación de stock, modificación de cantidades ni sincronización con el servidor.
+
+### Creación y gestión de productos
+
+- **Qué hace:** formulario común para crear o editar; catálogo/detalle ofrecen eliminar.
+- **Frontend:** `frontend/src/pages/ProductForm.jsx`, `frontend/src/pages/Products.jsx`, `frontend/src/pages/ProductDetail.jsx`.
+- **Backend:** `POST`, `PUT`, `DELETE /api/products...`, protegidos por `isAuth`.
+- **Datos:** modelo `Product`.
+- **Límite importante:** el frontend permite acciones a cualquier `user` no nulo; servidor solo exige token, no rol `admin`. Registro público asigna `role: 'user'`, así que también se habilitan visualmente controles a usuarios normales y el backend no distingue administradores.
+
+### Pago con Stripe Checkout
+
+- **Qué hace:** el navegador envía los artículos y recibe una sesión Stripe para redirección.
+- **Frontend:** `frontend/src/pages/Checkout.jsx` obtiene Stripe.js con `VITE_STRIPE_PUBLISHABLE_KEY`, llama a `/payments/create-checkout-session` y ejecuta `redirectToCheckout`.
+- **Backend:** `backend/src/controllers/paymentController.js` crea la sesión con Stripe Node, método de pago `card`, modo `payment`, moneda `CLP` y URLs de retorno basadas en `Origin`.
+- **Persistencia:** ninguna para carrito, orden o pago.
+- **Límites:** el servidor confía en precio/nombre/cantidad enviados por el cliente; no comprueba stock, no registra pedido y no valida el pago con webhook. La página `Success` no comprueba que la transacción haya sido cobrada.
+
+La construcción de la línea de pago en `backend/src/controllers/paymentController.js` usa directamente los valores recibidos:
+
+```js
+price_data: {
+  currency: 'CLP',
+  product_data: { name: item.name },
+  unit_amount: item.price,
+},
+quantity: item.quantity,
+```
+
+Esto fundamenta la recomendación de calcular importes a partir del catálogo en el servidor.
+
+### Capacidades que no aparecen implementadas
+
+No se encuentra administración de pedidos, historial de compras, cálculo de envío/impuestos, gestión de clientes, descuentos, categorías, reseñas, recuperación de acceso, notificaciones de correo ni webhook de Stripe.
+
+---
+
+## 8. Seguridad
+
+Esta sección describe lo encontrado en el código y recomendaciones defensivas; no reemplaza una prueba de seguridad ni una configuración de producción.
+
+### Medidas presentes
+
+| Medida | Evidencia y alcance |
+|---|---|
+| Hash de contraseña | `backend/src/models/User.js` aplica `bcrypt.hash(password, 10)` y compara con `bcrypt.compare`. |
+| JWT firmado | `backend/src/services/authService.js` firma `id` y `role` con `JWT_SECRET` y expiración de dos horas. |
+| Verificación de token | `backend/src/middleware/auth.js` acepta `Authorization: Bearer ...` y responde 401 ante ausencia o invalidez. |
+| Protección de escritura de productos | Las rutas `POST`, `PUT` y `DELETE` incorporan `isAuth`. |
+| CORS con lista | El servidor permite dos orígenes explícitos; solicitudes sin `Origin` también se aceptan. |
+| Secretos por entorno | Se referencian `MONGO_URI`, `JWT_SECRET` y `STRIPE_SECRET_KEY`; `backend/.gitignore` ignora `.env` y variantes, excepto la plantilla `.env.example`; `frontend/.gitignore` ignora `.env`. |
+| Validación de tipos básica | Los formularios tienen atributos HTML y los esquemas exigen ciertos campos. Esto no sustituye validación de servidor completa. |
+
+### Riesgos y aspectos no observados
+
+1. **Autorización insuficiente:** solo se valida identidad. No se verifica `req.user.role`; cualquier usuario autenticado puede alterar catálogo. Debe implementarse autorización de rol/permiso en backend.
+2. **Precio de pago controlado por cliente:** el controlador de Stripe construye el importe a partir de `req.body.items`. El navegador puede enviar cantidades o precios alterados. El backend debería recibir identificadores/cantidades, recuperar precio oficial de MongoDB y recalcular, verificando disponibilidad.
+3. **Pago sin confirmación persistente:** no hay webhook firmado, estado de orden ni idempotencia. Una URL `/success` solo demuestra que el navegador llegó a esa ruta, no que Stripe confirmó el pago.
+4. **Validación de entrada incompleta:** faltan reglas de longitud/formato, rangos de precio/cantidad, validación de IDs y sanitización/normalización consistente. El endpoint de registro tampoco valida políticas de contraseña.
+5. **Token en `localStorage`:** persiste tras recarga y queda accesible al JavaScript de la página. Una vulnerabilidad XSS podría exponerlo. Evaluar cookie `HttpOnly`, `Secure`, `SameSite` y protecciones CSRF según el modelo de sesión.
+6. **Errores demasiado reveladores/inconsistentes:** `errorHandler` devuelve `err.message`; el controller Stripe también expone `err.message`. En producción conviene responder mensajes genéricos y registrar detalles solo en logs protegidos.
+7. **CORS y URLs de retorno:** CORS no reemplaza autorización ni protección contra llamadas no navegador. El endpoint de pago usa el header `Origin` para formar `success_url`/`cancel_url`; conviene usar dominios permitidos/configurados, no confiar en un valor entrante.
+8. **Controles operativos no visibles:** no se observan rate limiting, Helmet/CSP, logging estructurado, límites explícitos de JSON, protección anti-abuso de login o políticas de rotación de secretos.
+9. **Configuración obligatoria sin validación temprana:** no hay comprobación central que detenga el arranque con un mensaje claro cuando faltan secretos o URI. Stripe se instancia con `config.stripeSecretKey`.
+10. **Logout parcial en el cliente:** `AuthContext.logout` elimina token de storage y estado, pero no borra explícitamente `api.defaults.headers.common.Authorization`; el header puede quedar configurado hasta una recarga o nuevo token. El servidor seguirá verificando el valor, pero el cliente puede seguir enviándolo.
+
+---
+
+## 9. Flujo completo de funcionamiento
+
+### Registro e inicio de sesión
+
+```mermaid
+sequenceDiagram
+    actor U as Usuario
+    participant UI as SignUp/Login + AuthContext
+    participant API as Express
+    participant S as authService
+    participant DB as MongoDB
+    U->>UI: Completa formulario
+    alt Registro
+        UI->>API: POST /api/auth/signup
+        API->>S: signupService(name,email,password)
+        S->>DB: User.save() (hash bcrypt en pre-save)
+        DB-->>API: Usuario guardado
+        API-->>UI: 201 {msg}
+        UI-->>U: Navega a /login
+    else Login
+        UI->>API: POST /api/auth/login
+        API->>S: loginService(email,password)
+        S->>DB: User.findOne(email)
+        DB-->>S: Usuario
+        S->>S: comparePwd + firmar JWT (2h)
+        API-->>UI: {token,user}
+        UI->>UI: Guarda token en localStorage
+        UI-->>U: Navega a /
+    end
+```
+
+### Navegación, detalle y carrito
+
+1. `Products` carga `GET /api/products`.
+2. El usuario abre `/product/:id`; `ProductDetail` solicita `GET /api/products/:id`.
+3. Al añadir, `CartContext` copia el documento al arreglo local o aumenta `qty`.
+4. `Checkout` presenta líneas y total calculados en el navegador; quitar un artículo solo cambia el estado React.
+5. No se consulta ni actualiza stock en este flujo.
+
+### Checkout
+
+```mermaid
+sequenceDiagram
+    actor U as Usuario
+    participant UI as Checkout UI
+    participant API as Express / payments
+    participant ST as Stripe Checkout
+    U->>UI: Proceder al pago
+    UI->>API: POST /api/payments/create-checkout-session (items)
+    API->>ST: Crear sesión usando datos recibidos
+    ST-->>API: session.id
+    API-->>UI: {sessionId}
+    UI->>ST: redirectToCheckout(sessionId)
+    ST-->>UI: Redirección posterior a /success o /cancel
+    Note over UI,API: No hay webhook ni comprobación de pago en el backend
+```
+
+### Gestión de productos
+
+El cliente envía `POST`, `PUT` o `DELETE`; el middleware verifica JWT y luego el service aplica la operación de Mongoose. Las rutas no exigen `role: admin`, y no existe UI o API de gestión de pedidos.
+
+---
+
+## 10. Instalación y ejecución
+
+### Requisitos
+
+- Node.js y npm compatibles con los paquetes declarados.
+- Una instancia accesible de MongoDB y su URI.
+- Cuenta/credenciales de Stripe para pagos de prueba o producción.
+- Dos terminales para frontend y backend.
+
+### Variables de entorno
+
+La plantilla versionada `backend/.env.example` documenta las variables del servidor con valores de reemplazo, no credenciales válidas. Copiarla como `backend/.env` y sustituir los valores para el entorno local. Git ignora el `.env` real. El frontend no tiene plantilla versionada; crear `frontend/.env` localmente, también ignorado por Git:
+
+**`backend/.env`**
+
+```dotenv
+PORT=5000
+MONGO_URI=<URI_DE_MONGODB>
+JWT_SECRET=<SECRETO_LARGO_ALEATORIO>
+STRIPE_SECRET_KEY=<CLAVE_SECRETA_STRIPE>
+```
+
+**`frontend/.env`**
+
+```dotenv
+VITE_API_URL=http://localhost:5173/api
+VITE_STRIPE_PUBLISHABLE_KEY=<CLAVE_PUBLICABLE_STRIPE>
+```
+
+Con el valor propuesto para `VITE_API_URL`, el servidor Vite recibe llamadas `/api/...` y el proxy de `frontend/vite.config.js` las reenvía a `http://localhost:5000`. Alternativamente, usar `http://localhost:5000/api` como base URL para llamar al backend directamente. Las variables `VITE_*` se incorporan al bundle del cliente y no deben contener secretos. La clave secreta de Stripe y `JWT_SECRET` deben permanecer exclusivamente en backend.
+
+El CORS del backend permite `http://localhost:5173` y `https://e-full-stack.netlify.app`. Para otro dominio desplegado, actualizar explícitamente la lista en `backend/src/server.js`.
+
+### Instalación y comandos
+
+Desde la raíz del repositorio:
+
+```bash
+cd backend
+npm install
+npm run dev
+```
+
+En otra terminal:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Scripts declarados:
+
+| Proyecto | Comando | Resultado |
+|---|---|---|
+| Backend | `npm run dev` | Ejecuta `nodemon src/server.js`. |
+| Backend | `npm start` | Ejecuta `node src/server.js`. |
+| Frontend | `npm run dev` | Inicia Vite. |
+| Frontend | `npm run build` | Compila assets de producción a `dist`. |
+| Frontend | `npm run preview` | Sirve localmente el build de Vite. |
+
+No hay scripts raíz para arrancar ambos proyectos en conjunto. El build de frontend es estático y debe desplegarse junto con una API accesible por HTTPS. `frontend/public/_redirects` contiene un fallback a `index.html` para rutas SPA en hosts que soporten ese formato. No se observa manifiesto de despliegue backend, pipeline CI/CD ni receta de contenedores.
+
+---
+
+## 11. Buenas prácticas y decisiones técnicas
+
+### Elementos positivos observables
+
+- **Separación frontend/backend:** paquetes independientes y API JSON con prefijo común.
+- **Organización backend por responsabilidad:** rutas, controllers, services, middleware, models y config son carpetas diferenciadas.
+- **Hash de contraseñas:** no se guarda el texto plano; hook `pre('save')` centraliza el hash en el modelo.
+- **Token con expiración:** JWT tiene una vida configurada de dos horas.
+- **DTO de login reducido:** la respuesta pública incluye `id`, `name` y `email`, no password ni hash.
+- **Esquemas declarativos:** Mongoose hace explícitos campos requeridos, unicidad de email y timestamps.
+- **Estado compartido en contextos:** autenticación y carrito no se pasan manualmente a cada componente.
+- **Instancia HTTP común:** Axios centraliza configuración de URL y permite incorporar interceptores en una evolución futura.
+- **Estilos utilitarios:** Tailwind mantiene los estilos de las pantallas cerca del marcado y facilita breakpoints.
+- **Retorno de error a middleware:** controllers de autenticación/producto usan `next(error)` en lugar de duplicar respuestas.
+
+### Decisiones y compromisos actuales
+
+- MongoDB permite documentos flexibles, adecuado para un catálogo sencillo, pero no se aprovechan referencias, búsquedas avanzadas o transacciones.
+- El carrito en memoria simplifica la demo, con el costo de perderse al recargar y no ser confiable para cálculo de pagos.
+- Los controles de admin condicionales en React son solo una decisión de presentación. La política de autorización debe imponerse en backend.
+- Stripe Checkout delega la captura de datos de tarjeta al proveedor, pero la aplicación aún necesita validar importes y confirmar el evento de pago.
+- Variables de entorno separan credenciales del código, pero la ausencia de plantilla y validación de configuración dificulta la instalación.
+
+Ejemplos reales de seguridad:
+
+```js
+// backend/src/models/User.js
+this.password = await bcrypt.hash(this.password, 10);
+
+// backend/src/services/authService.js
+const token = jwt.sign(
+  { id: user._id, role: user.role },
+  config.jwtSecret,
+  { expiresIn: '2h' }
+);
+```
+
+La primera línea forma parte del hook `pre('save')`; la segunda resume la firma que ocurre tras verificar la contraseña.
+
+---
+
+## 12. Oportunidades de mejora
+
+Prioridad sugerida: **P0** bloquea seguridad/integridad de una operación; **P1** alta; **P2** calidad/escala; **P3** ergonomía.
+
+| Prioridad | Mejora | Motivo / enfoque |
+|---|---|---|
+| P0 | Calcular precio en servidor | Aceptar IDs y cantidades, cargar productos desde MongoDB, validar stock y construir los `line_items` con precios del catálogo, nunca confiar en importe enviado desde React. |
+| P0 | Confirmar pago y persistir pedidos | Crear entidad `Order`, asociar usuario/artículos/precio/estado y procesar webhooks de Stripe con verificación de firma, idempotencia y transición de estado. No tratar `/success` como evidencia de pago. |
+| P0 | Autorizar administración por rol | Crear middleware `isAdmin` que verifique claims/rol actualizado en backend y aplicarlo a escrituras; decidir explícitamente si el registro público puede crear administradores (normalmente no). |
+| P1 | Validación de servidor | Incorporar esquemas para registro, login, productos y checkout; validar IDs, números finitos/rangos, cantidades positivas, email normalizado y políticas de contraseña. |
+| P1 | Manejo uniforme de errores | Pasar errores Stripe al middleware, filtrar mensajes sensibles en producción y estandarizar respuestas con códigos de error rastreables. |
+| P1 | Mejorar sesión y rehidratación | Agregar endpoint protegido de usuario actual; limpiar header Axios en logout. Evaluar almacenamiento de token en cookie segura según requisitos y amenazas XSS/CSRF. |
+| P1 | Endurecer configuración y abuso | Validar env al arranque; agregar rate limit para autenticación, Helmet/CSP, límite explícito de JSON, logging estructurado y gestión de secretos en plataforma. |
+| P1 | Sincronizar inventario | Reservar/decrementar unidades de manera atómica y definir cómo se libera una reserva si expira/falla el checkout. |
+| P2 | Completar UX de errores/carga | Mostrar estados de carga, error y vacío; manejar fallos de login/registro/pago; deshabilitar doble envío y corregir el menú responsive. |
+| P2 | Persistir carrito | Guardar localmente o asociarlo a usuario en backend; validar siempre con inventario/precios actuales al iniciar pago. |
+| P2 | Escalar catálogo | Añadir paginación, filtros, índices adecuados y límites de consulta; considerar carga de imágenes/CDN en lugar de depender de URL libre. |
+| P2 | Reforzar actualización Mongoose | Usar validadores en actualizaciones, seleccionar campos permitidos (allowlist) y controlar explícitamente campos que puede cambiar el usuario. |
+| P3 | Automatizar calidad | Incorporar pruebas unitarias/integración, lint, formato y CI. Cubrir auth, permisos, CRUD, importes y webhook. |
+| P3 | Mejorar mantenibilidad | Añadir `README` de instalación y `.env.example` sin secretos; documentar contratos API y scripts raíz para desarrollo coordinado. |
+| P3 | Revisar dependencias | `@stripe/react-stripe-js` aparece declarada pero no se usa; mantener dependencias solo si la integración futura la requiere. |
+
+---
+
+## 13. Glosario técnico
+
+| Término | Explicación sencilla y ejemplo del proyecto |
+|---|---|
+| API REST | Interfaz HTTP organizada por recursos y verbos; `GET /api/products` obtiene catálogo y `POST /api/products` crea un producto. |
+| SPA | Aplicación que carga una página base y cambia vistas en el navegador; `BrowserRouter` resuelve rutas React. |
+| Componente | Pieza de interfaz React; `Header` presenta navegación y botones compartidos. |
+| Context | Mecanismo React para compartir valores entre componentes; `AuthContext` y `CartContext` evitan pasar props por muchos niveles. |
+| Estado | Datos reactivos de la interfaz; `items` del carrito se mantiene con `useState`. |
+| Middleware | Función que procesa solicitud antes del handler o error después; `isAuth` verifica JWT. |
+| Controller | Capa HTTP que toma request/response; `productController` llama al service y responde JSON. |
+| Service | Capa con operación de negocio/acceso a datos; `productService.getAll()` ejecuta `Product.find()`. |
+| ODM | Mapeador entre objetos JavaScript y documentos MongoDB; Mongoose define `ProductSchema`. |
+| Documento | Registro individual en colección Mongo; un producto tiene `_id`, nombre, precio y stock. |
+| Esquema | Definición de campos/reglas de un documento; `UserSchema` declara email único y password requerido. |
+| CRUD | Crear, leer, actualizar y borrar; el catálogo implementa esas operaciones para productos. |
+| Hash | Transformación unidireccional de una contraseña; bcryptjs se usa antes de guardar password. No es cifrado reversible. |
+| JWT | Token firmado que transporta claims; el servidor incluye `id`/`role` y lo expira en dos horas. |
+| Bearer token | Convención para enviar un token en `Authorization`; `isAuth` toma el segundo segmento de la cabecera. |
+| CORS | Política del navegador para llamadas entre orígenes; Express define orígenes permitidos. No es autenticación. |
+| Pasarela de pago | Servicio que procesa pagos; el proyecto usa Stripe Checkout y redirige al comprador. |
+| Webhook | Notificación servidor-a-servidor de un evento; no hay endpoint webhook Stripe en el código actual. |
+| Variable de entorno | Configuración externa al código; `MONGO_URI` conecta Mongo y `VITE_API_URL` configura el cliente. |
+| Build | Compilación de los archivos fuente para servirlos; `npm run build` ejecuta Vite. |
+| Proxy de desarrollo | Reenvío local de rutas durante desarrollo; Vite pasa `/api` al servidor puerto 5000. |
+| Idempotencia | Garantía de que repetir una operación no la ejecuta varias veces; sería necesaria para procesar webhooks/pedidos de forma segura. |
+
+---
+
+## 14. Preparación para entrevista técnica
+
+Las respuestas siguientes están redactadas para defender lo que efectivamente existe y reconocer con claridad los límites actuales.
+
+### Arquitectura
+
+**1. ¿Cómo está dividida la aplicación?**  
+**Respuesta:** En dos aplicaciones npm. El frontend es una SPA de React/Vite y el backend una API Express/Node. El backend expone rutas JSON, usa servicios/modelos Mongoose para MongoDB y llama a Stripe para crear sesiones. La composición del servidor está en `backend/src/server.js`; la entrada React y sus rutas están en `frontend/src/main.jsx` y `frontend/src/App.jsx`.
+
+**2. ¿Qué patrón arquitectónico se utiliza en el servidor?**  
+**Respuesta:** Hay separación por responsabilidades: routers asocian paths, controllers procesan HTTP, services ejecutan operaciones y models representan documentos. No es una arquitectura de capas totalmente uniforme: el controller de pagos integra Stripe directamente y no hay capa de órdenes.
+
+**3. ¿Cómo se comunican frontend y backend?**  
+**Respuesta:** El frontend usa Axios y rutas relativas a `VITE_API_URL`; el backend monta los routers bajo `/api`. En desarrollo Vite tiene un proxy `/api` a `http://localhost:5000`. La base URL del cliente debe incluir `/api`; no se configura un valor por defecto en `frontend/src/services/api.js`.
+
+### Frontend
+
+**4. ¿Cómo está implementado el enrutamiento?**  
+**Respuesta:** `BrowserRouter` envuelve la app en `frontend/src/main.jsx`; `frontend/src/App.jsx` define las rutas con `Routes` y `Route`. Es navegación de cliente. `frontend/public/_redirects` devuelve `index.html` para que un hosting SPA pueda resolver rutas profundas.
+
+**5. ¿Cómo se comparte el estado de autenticación?**  
+**Respuesta:** `AuthProvider` guarda `user` y `token` en `frontend/src/context/AuthContext.jsx` y expone login, signup y logout. El token se guarda en `localStorage` y se agrega a Axios cuando cambia. No hay endpoint para reconstruir el objeto `user` después de recargar, así que la persistencia de sesión visual es incompleta.
+
+**6. ¿Cómo funciona el carrito y cuáles son sus límites?**  
+**Respuesta:** `CartContext` mantiene un arreglo en `useState`; agrega productos por `_id`, incrementa `qty`, permite quitar y calcula total. No se guarda en servidor ni almacenamiento persistente, no valida stock y se pierde al recargar.
+
+**7. ¿Qué validaciones tienen los formularios?**  
+**Respuesta:** `Login` y `SignUp` usan validaciones HTML como `required` y `type=email`; `ProductForm` marca los campos como requeridos y convierte precio/stock a número. No hay un esquema de validación explícito en el servidor, por lo que la validación del navegador no es suficiente para confiar en los datos.
+
+**8. ¿Cómo se adaptan las páginas a móvil?**  
+**Respuesta:** Tailwind utiliza breakpoints en la grilla de productos y en el detalle. El encabezado tiene navegación `hidden md:flex`, pero el estado `menuOpen` no está conectado a un control que abra un menú móvil. Ese componente necesita terminarse para ofrecer navegación en pantallas pequeñas.
+
+### Backend
+
+**9. ¿Qué ocurre al llegar una petición de productos?**  
+**Respuesta:** Express procesa CORS y JSON, despacha al router `/api/products`, ejecuta `isAuth` si el método modifica datos, invoca el controller, luego el service y finalmente Mongoose. El controller responde JSON; los errores de productos se pasan con `next` al handler común. El ejemplo concreto está en `backend/src/routes/products.js`, `backend/src/controllers/productController.js` y `backend/src/services/productService.js`.
+
+**10. ¿Cómo se manejan los errores?**  
+**Respuesta:** Los controllers de autenticación y productos envían errores a `errorHandler`, que registra stack y responde con `err.status || 500`. El middleware de autenticación responde 401 directamente. El controller de Stripe tiene su propio `catch` y responde 500 con el mensaje del error, así que la estrategia no es uniforme.
+
+**11. ¿Cómo se implementa el CRUD del catálogo?**  
+**Respuesta:** `productService` utiliza `save`, `find`, `findById`, `findByIdAndUpdate` y `findByIdAndDelete`. Los endpoints de lectura son públicos; escritura requiere token. No hay filtros, paginación, límites de campos ni comprobaciones de permisos por producto.
+
+**12. ¿Qué diferencia hay entre autenticación y autorización aquí?**  
+**Respuesta:** Autenticación verifica que el token sea válido en `isAuth`. Autorización decide si la identidad puede realizar una operación. La aplicación solo hace la primera para CRUD: incluye `role` en JWT, pero no lo verifica para crear/editar/borrar. Por tanto, cualquier usuario autenticado puede ejecutar esas acciones.
+
+### Base de datos
+
+**13. ¿Qué base de datos usa y cómo se conecta?**  
+**Respuesta:** MongoDB se conecta a través de Mongoose en `backend/src/config/db.js`, usando `MONGO_URI`. Mongoose modela usuarios y productos con esquemas en `backend/src/models/User.js` y `backend/src/models/Product.js`.
+
+**14. ¿Qué relaciones existen entre usuario, producto y compra?**  
+**Respuesta:** No hay relaciones declaradas entre usuario y producto, ni modelo de pedido/compra. Los documentos `User` y `Product` son independientes. Por tanto, no es posible consultar historial de pedidos desde la implementación actual.
+
+**15. ¿Qué validaciones de persistencia destacan?**  
+**Respuesta:** Nombre/email/contraseña de usuario son requeridos y el email es único; nombre y precio de producto son requeridos; stock tiene valor por defecto cero y ambos esquemas incluyen timestamps. No veo rangos para precio/stock ni validación activada explícitamente en la actualización `findByIdAndUpdate`.
+
+### Seguridad y pagos
+
+**16. ¿Cómo se almacenan y verifican las contraseñas?**  
+**Respuesta:** El hook `pre('save')` de `backend/src/models/User.js` hace hash con bcryptjs y coste 10. `comparePwd` usa `bcrypt.compare` para validar el login. Es hashing unidireccional, no cifrado reversible.
+
+**17. ¿Qué contiene el JWT y cuánto dura?**  
+**Respuesta:** `authService.loginService` firma `id` y `role` con `JWT_SECRET` y expiración de dos horas. El token se manda como Bearer. La verificación usa `process.env.JWT_SECRET` en el middleware; es importante mantener ambas referencias sincronizadas con la misma configuración.
+
+**18. ¿El flujo de pago confirma realmente la compra?**  
+**Respuesta:** No. El backend crea una sesión de Stripe y el cliente redirige. Las rutas `/success` y `/cancel` solo muestran pantallas. No hay webhook, persistencia de pedido ni consulta de estado que demuestre que el pago se completó.
+
+**19. ¿Cómo evitaría que un cliente manipule el precio?**  
+**Respuesta:** No confiaría en `price` recibido. Cambiaría el contrato para enviar identificador de producto y cantidad; el servidor cargaría el precio vigente de MongoDB, comprobaría stock y construiría los importes de Stripe. También persistiría la orden y registraría el estado mediante webhook firmado e idempotente.
+
+**20. ¿Qué información nunca debe ir en el frontend?**  
+**Respuesta:** `STRIPE_SECRET_KEY`, `JWT_SECRET` y credenciales de MongoDB. Las variables `VITE_*` se publican en el bundle del navegador, por lo que solo deben contener valores públicos, como la clave publicable Stripe y una URL de API.
+
+### Decisiones y evolución
+
+**21. ¿Qué mejoras priorizaría antes de producción?**  
+**Respuesta:** Primero proteger integridad y permisos: precios calculados por servidor, verificación de pagos, persistencia de órdenes, roles comprobados en backend y validación de entradas. Después agregaría rate limiting, hardening de cabeceras, manejo consistente de errores y pruebas automatizadas.
+
+**22. ¿Qué ventaja y desventaja tiene el carrito en Context?**  
+**Respuesta:** Context ofrece una implementación sencilla para compartir el mismo carrito entre catálogo, detalle y checkout, sin una dependencia adicional. La desventaja es que el estado solo vive en memoria, no coordina dispositivos ni se valida en servidor. En un desarrollo mayor evaluaría persistencia backend o un estado persistido, sin dejar que eso sustituya la validación al pagar.
+
+**23. ¿Por qué usar Stripe Checkout en vez de manejar tarjetas directamente?**  
+**Respuesta:** Checkout permite delegar la interfaz de pago al proveedor y el frontend solo usa `sessionId` para redirigir. En este proyecto la integración es básica: antes de producción agregaría verificación del importe, webhooks y persistencia de la orden. El repositorio no muestra procesamiento directo de datos de tarjeta.
+
+**24. ¿Qué mostraría para evidenciar que entiende las limitaciones?**  
+**Respuesta:** Distinguiría claramente lo que hace el prototipo de lo que falta: catálogo, CRUD, autenticación básica y creación de sesión sí están en código; inventario transaccional, autorización administrativa, pedido persistido y confirmación de pago no. También explicaría que `frontend/src/pages/Success.jsx` no equivale a una confirmación de Stripe y que los controles visuales del frontend nunca deben reemplazar permisos en el backend.
+
+---
+
+## Alcance y verificación de este documento
+
+El análisis se basa en los archivos fuente, configuraciones y manifiestos presentes en el repositorio, especialmente `backend/src/`, `frontend/src/`, `backend/package.json` y `frontend/package.json`. No se encontró README, archivo de ejemplo de variables, suite de tests ni configuración de despliegue integral. Las conclusiones sobre comportamiento se limitan a ese código; el documento no asume configuraciones de servicios externos que no estén versionadas.
