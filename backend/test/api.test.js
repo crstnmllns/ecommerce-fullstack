@@ -49,13 +49,14 @@ const adminToken = () => jwt.sign(
 test('signup creates a user and returns 201', async (context) => {
   context.mock.method(User.prototype, 'save', async function saveUser() {
     assert.equal(this.role, 'user');
+    assert.equal(this.email, 'test@example.com');
     this._id = '507f1f77bcf86cd799439011';
     return this;
   });
 
   const response = await sendJson('/api/auth/signup', {
     name: 'Test User',
-    email: 'test@example.com',
+    email: ' TEST@EXAMPLE.COM ',
     password: 'test-password',
     role: 'admin'
   });
@@ -72,10 +73,13 @@ test('login returns a signed token and public user data', async (context) => {
     role: 'user',
     comparePwd: async (candidate) => candidate === 'test-password'
   };
-  context.mock.method(User, 'findOne', async () => user);
+  context.mock.method(User, 'findOne', async ({ email }) => {
+    assert.equal(email, user.email);
+    return user;
+  });
 
   const response = await sendJson('/api/auth/login', {
-    email: user.email,
+    email: ' TEST@EXAMPLE.COM ',
     password: 'test-password'
   });
   const body = await response.json();
@@ -87,6 +91,21 @@ test('login returns a signed token and public user data', async (context) => {
     name: user.name,
     email: user.email
   });
+});
+
+test('auth rejects invalid signup and login data with 400', async () => {
+  const invalidSignup = await sendJson('/api/auth/signup', {
+    name: '   ',
+    email: 'not-an-email',
+    password: ''
+  });
+  const invalidLogin = await sendJson('/api/auth/login', {
+    email: 'not-an-email',
+    password: '   '
+  });
+
+  assert.equal(invalidSignup.status, 400);
+  assert.equal(invalidLogin.status, 400);
 });
 
 test('protected product writes return 401 without a token', async () => {
@@ -122,6 +141,7 @@ test('authenticated non-admin users receive 403 for product writes', async () =>
 test('authenticated requests can exercise product CRUD without a database', async (context) => {
   const productId = '507f1f77bcf86cd799439011';
   const product = { _id: productId, name: 'Test product', price: 100, stock: 3 };
+  let updateOptions;
 
   context.mock.method(Product.prototype, 'save', async function saveProduct() {
     this._id = productId;
@@ -129,11 +149,18 @@ test('authenticated requests can exercise product CRUD without a database', asyn
   });
   context.mock.method(Product, 'find', async () => [product]);
   context.mock.method(Product, 'findById', async () => product);
-  context.mock.method(Product, 'findByIdAndUpdate', async () => ({ ...product, price: 120 }));
+  context.mock.method(Product, 'findByIdAndUpdate', async (_id, _payload, options) => {
+    updateOptions = options;
+    return { ...product, price: 120 };
+  });
   context.mock.method(Product, 'findByIdAndDelete', async () => product);
 
   const headers = { Authorization: `Bearer ${adminToken()}` };
-  const created = await sendJson('/api/products', product, { headers });
+  const created = await sendJson('/api/products', {
+    name: product.name,
+    price: product.price,
+    stock: product.stock
+  }, { headers });
   assert.equal(created.status, 201);
   assert.equal((await created.json()).name, product.name);
 
@@ -151,6 +178,7 @@ test('authenticated requests can exercise product CRUD without a database', asyn
   });
   assert.equal(updated.status, 200);
   assert.equal((await updated.json()).price, 120);
+  assert.deepEqual(updateOptions, { new: true, runValidators: true });
 
   const deleted = await send(`/api/products/${productId}`, {
     method: 'DELETE',
@@ -158,4 +186,47 @@ test('authenticated requests can exercise product CRUD without a database', asyn
   });
   assert.equal(deleted.status, 200);
   assert.deepEqual(await deleted.json(), { message: 'Producto eliminado' });
+});
+
+test('product validation rejects invalid values and fields outside the allowlist', async () => {
+  const headers = { Authorization: `Bearer ${adminToken()}` };
+  const invalidCreate = await sendJson('/api/products', {
+    name: ' ',
+    price: -10,
+    stock: -1,
+    role: 'admin'
+  }, { headers });
+  const invalidUpdate = await sendJson('/api/products/507f1f77bcf86cd799439011', {
+    price: 120,
+    unexpected: true
+  }, { method: 'PUT', headers });
+  const emptyUpdate = await sendJson('/api/products/507f1f77bcf86cd799439011', {}, {
+    method: 'PUT',
+    headers
+  });
+
+  assert.equal(invalidCreate.status, 400);
+  assert.equal(invalidUpdate.status, 400);
+  assert.equal(emptyUpdate.status, 400);
+});
+
+test('malformed product IDs return 400 instead of reaching Mongoose', async () => {
+  const headers = { Authorization: `Bearer ${adminToken()}` };
+  const responses = await Promise.all([
+    send('/api/products/not-an-object-id'),
+    sendJson('/api/products/not-an-object-id', { price: 100 }, { method: 'PUT', headers }),
+    send('/api/products/not-an-object-id', { method: 'DELETE', headers })
+  ]);
+
+  assert.deepEqual(responses.map(({ status }) => status), [400, 400, 400]);
+});
+
+test('checkout rejects invalid items and excessive quantities with 400', async () => {
+  const invalidItems = await sendJson('/api/payments/create-checkout-session', { items: [] });
+  const excessiveQuantity = await sendJson('/api/payments/create-checkout-session', {
+    items: [{ name: 'Test product', price: 100, quantity: 101 }]
+  });
+
+  assert.equal(invalidItems.status, 400);
+  assert.equal(excessiveQuantity.status, 400);
 });

@@ -81,11 +81,12 @@ Las versiones indicadas son los rangos declarados en los manifiestos (`package.j
 | `@stripe/react-stripe-js ^2.1.0` | Dependencia disponible para integración Stripe en React; no se importa en el código observado. | `frontend/package.json`. |
 | CORS `^2.8.5` | Restringe orígenes permitidos en solicitudes de navegador. | Configuración en `backend/src/server.js`. |
 | dotenv `^16.5.0` | Carga variables desde `.env` en backend. | `backend/src/config/config.js`. |
+| Zod `^4.6.7` | Valida cuerpos y parámetros de las solicitudes en el servidor. | `backend/src/validators/requestSchemas.js`, rutas API y `backend/src/middleware/validateRequest.js`. |
 | Tailwind CSS `^3.3.2` | Estilos utilitarios y breakpoints responsive. | Clases JSX y directivas en `frontend/src/index.css`; configuración en `frontend/tailwind.config.js`. |
 | PostCSS y Autoprefixer | Procesamiento de CSS y prefijos de compatibilidad. | `frontend/postcss.config.js`, dependencias de desarrollo. |
 | Nodemon `^3.1.10` | Reinicio del servidor durante desarrollo. | Script `dev` en `backend/package.json`. |
 
-No se identifica TypeScript, un framework de pruebas externo, Docker, una herramienta de migraciones, ni una librería de formularios/validación declarada. El backend usa el runner nativo `node:test` para pruebas API; aún no existe una configuración de despliegue de backend visible en el inventario. `frontend/public/_redirects` configura el fallback de rutas SPA en un hosting compatible, pero no documenta por sí solo el despliegue integral.
+No se identifica TypeScript, un framework de pruebas externo, Docker, una herramienta de migraciones ni una librería de formularios del frontend. El backend usa Zod para validar solicitudes y el runner nativo `node:test` para pruebas API; aún no existe una configuración de despliegue de backend visible en el inventario. `frontend/public/_redirects` configura el fallback de rutas SPA en un hosting compatible, pero no documenta por sí solo el despliegue integral.
 
 ---
 
@@ -180,7 +181,7 @@ No se observa un componente de ruta protegida: rutas de perfil/formulario se pue
 
 Las llamadas usan Axios a través de `frontend/src/services/api.js`. El listado y detalle manejan fallos con `console.error`; el alta/edición también captura y escribe a consola; la eliminación y el inicio de sesión/registro no presentan un manejo de error visible consistente. No se observa estado de error dedicado, toast, banner, reintento ni indicador de carga general.
 
-Los formularios usan controles HTML (`required`, `type="email"`, `type="password"`, `type="number"`) y estado React controlado. Son validaciones de navegador; el servidor no implementa validación de esquema de entrada explícita. Los campos de `ProductForm` se generan desde nombres de campo y todos quedan como requeridos desde el cliente, aunque algunos campos del esquema Mongo no lo son.
+Los formularios usan controles HTML (`required`, `type="email"`, `type="password"`, `type="number"`) y estado React controlado. La validación del navegador mejora la experiencia, mientras que Zod en el backend valida los cuerpos de registro, login, productos y checkout. Los campos de `ProductForm` se generan desde nombres de campo y todos quedan como requeridos desde el cliente, aunque algunos campos del esquema Mongo no lo son.
 
 Ejemplo real del cálculo de subtotal en `frontend/src/context/CartContext.jsx`:
 
@@ -263,7 +264,7 @@ export const getAllProducts = async (req, res, next) => {
 
 ### Validación y autorización
 
-La validación observada depende principalmente de `required` en algunos campos Mongoose y validaciones HTML en el frontend. No hay middleware de validación de payload, normalización explícita de email, límites de tamaño configurados más allá de los valores por defecto de Express ni verificación de formato de IDs en rutas.
+Las rutas de registro, login, escritura de productos y checkout validan el body con esquemas Zod. Registro y login recortan y normalizan email a minúsculas; registro permite solo nombre, email y contraseña, y fuerza `role: 'user'`. Los productos aceptan una allowlist de nombre, descripción, precio entero positivo, URL de imagen como texto y stock entero no negativo. Las actualizaciones son estrictas, exigen al menos un campo y Mongoose ejecuta `runValidators`. Los IDs de producto deben tener formato ObjectId de 24 caracteres hexadecimales. El checkout valida entre 1 y 100 artículos, precio entero positivo y cantidad de 1 a 100; sigue confiando en el precio enviado por el cliente, riesgo pendiente de la tarea de cálculo de precios desde MongoDB.
 
 `isAuth` valida el JWT y `isAdmin` exige `req.user.role === 'admin'`. Las rutas `POST`, `PUT` y `DELETE /api/products` aplican ambos middlewares; las rutas de lectura siguen siendo públicas. El registro explícitamente asigna `role: 'user'` e ignora un campo `role` enviado por el cliente. El esquema limita los roles a `user` y `admin`.
 
@@ -297,10 +298,10 @@ Operaciones CRUD de producto:
 - Crear: `new Product(data).save()` en `backend/src/services/productService.js`.
 - Leer colección: `Product.find()`.
 - Leer por ID: `Product.findById(id)`.
-- Actualizar: `Product.findByIdAndUpdate(id, data, { new: true })`.
+- Actualizar: `Product.findByIdAndUpdate(id, data, { new: true, runValidators: true })`.
 - Eliminar: `Product.findByIdAndDelete(id)`.
 
-La actualización no solicita `runValidators: true`, así que no debe asumirse que las validaciones del esquema se vuelven a aplicar en cada `findByIdAndUpdate`. No se implementan paginación, búsqueda, filtros, ordenación ni control transaccional.
+La API valida los cambios con un esquema estricto y las actualizaciones de Mongoose activan `runValidators: true`. No se implementan paginación, búsqueda, filtros, ordenación ni control transaccional.
 
 ```mermaid
 erDiagram
@@ -697,7 +698,7 @@ Las respuestas siguientes están redactadas para defender lo que efectivamente e
 **Respuesta:** No hay relaciones declaradas entre usuario y producto, ni modelo de pedido/compra. Los documentos `User` y `Product` son independientes. Por tanto, no es posible consultar historial de pedidos desde la implementación actual.
 
 **15. ¿Qué validaciones de persistencia destacan?**  
-**Respuesta:** Nombre/email/contraseña de usuario son requeridos y el email es único; nombre y precio de producto son requeridos; stock tiene valor por defecto cero y ambos esquemas incluyen timestamps. No veo rangos para precio/stock ni validación activada explícitamente en la actualización `findByIdAndUpdate`.
+**Respuesta:** Mongoose requiere nombre, email y contraseña para usuarios; el servicio normaliza el email y el índice lo declara único. La API valida productos con nombre requerido, precio entero positivo y stock entero no negativo; las actualizaciones ejecutan los validadores de Mongoose. Los dos modelos incluyen timestamps.
 
 ### Seguridad y pagos
 

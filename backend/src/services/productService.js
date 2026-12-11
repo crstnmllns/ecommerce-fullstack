@@ -14,7 +14,7 @@ export const getById = async (id) => {
 };
 
 export const update = async (id, data) => {
-  return await Product.findByIdAndUpdate(id, data, { new: true });
+  return await Product.findByIdAndUpdate(id, data, { new: true, runValidators: true });
 };
 
 export const remove = async (id) => {
