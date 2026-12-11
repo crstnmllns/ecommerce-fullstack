@@ -265,7 +265,9 @@ export const getAllProducts = async (req, res, next) => {
 
 La validación observada depende principalmente de `required` en algunos campos Mongoose y validaciones HTML en el frontend. No hay middleware de validación de payload, normalización explícita de email, límites de tamaño configurados más allá de los valores por defecto de Express ni verificación de formato de IDs en rutas.
 
-`isAuth` autentica que el token sea válido, pero no comprueba el rol ni la propiedad del recurso. Aunque el token incluye `role`, cualquier cuenta que consiga un token puede intentar crear, actualizar o borrar cualquier producto. La ocultación de controles en React no sustituye autorización de servidor.
+`isAuth` valida el JWT y `isAdmin` exige `req.user.role === 'admin'`. Las rutas `POST`, `PUT` y `DELETE /api/products` aplican ambos middlewares; las rutas de lectura siguen siendo públicas. El registro explícitamente asigna `role: 'user'` e ignora un campo `role` enviado por el cliente. El esquema limita los roles a `user` y `admin`.
+
+La promoción de una cuenta se realiza con el comando local `npm run admin:grant -- <email> --confirm-email=<mismo-email>` desde `backend/`. El script solo actualiza una cuenta existente, exige confirmación explícita del email y requiere acceso a `MONGO_URI`; no hay endpoint público para asignar privilegios. Los JWT administrativos conservan su rol hasta expirar, por lo que una revocación también requiere que expire el token ya emitido.
 
 El servicio de producto devuelve directamente el resultado de `findById`/`findByIdAndUpdate`; los controllers no convierten un resultado `null` en 404. Un ID válido sin documento puede producir una respuesta `200` con `null`, mientras que un ID mal formado puede generar un error Mongoose que termina como 500. Un manejo más preciso debería distinguir “no encontrado” de “error interno”.
 
@@ -356,9 +358,9 @@ El diagrama muestra las dos colecciones y sus campos, sin conectarlas porque **n
 
 - **Qué hace:** formulario común para crear o editar; catálogo/detalle ofrecen eliminar.
 - **Frontend:** `frontend/src/pages/ProductForm.jsx`, `frontend/src/pages/Products.jsx`, `frontend/src/pages/ProductDetail.jsx`.
-- **Backend:** `POST`, `PUT`, `DELETE /api/products...`, protegidos por `isAuth`.
+- **Backend:** `POST`, `PUT`, `DELETE /api/products...`, protegidos por `isAuth` y `isAdmin`.
 - **Datos:** modelo `Product`.
-- **Límite importante:** el frontend permite acciones a cualquier `user` no nulo; servidor solo exige token, no rol `admin`. Registro público asigna `role: 'user'`, así que también se habilitan visualmente controles a usuarios normales y el backend no distingue administradores.
+- **Autorización:** el backend exige rol `admin` para escribir. El registro público no permite asignar ese rol; una cuenta existente se promueve mediante el script local `backend/scripts/grant-admin.js`.
 
 ### Pago con Stripe Checkout
 
@@ -398,14 +400,14 @@ Esta sección describe lo encontrado en el código y recomendaciones defensivas;
 | Hash de contraseña | `backend/src/models/User.js` aplica `bcrypt.hash(password, 10)` y compara con `bcrypt.compare`. |
 | JWT firmado | `backend/src/services/authService.js` firma `id` y `role` con `JWT_SECRET` y expiración de dos horas. |
 | Verificación de token | `backend/src/middleware/auth.js` acepta `Authorization: Bearer ...` y responde 401 ante ausencia o invalidez. |
-| Protección de escritura de productos | Las rutas `POST`, `PUT` y `DELETE` incorporan `isAuth`. |
+| Protección de escritura de productos | Las rutas `POST`, `PUT` y `DELETE` incorporan `isAuth` y `isAdmin`. |
 | CORS con lista | El servidor permite dos orígenes explícitos; solicitudes sin `Origin` también se aceptan. |
 | Secretos por entorno | Se referencian `MONGO_URI`, `JWT_SECRET` y `STRIPE_SECRET_KEY`; `backend/.gitignore` ignora `.env` y variantes, excepto la plantilla `.env.example`; `frontend/.gitignore` ignora `.env`. |
 | Validación de tipos básica | Los formularios tienen atributos HTML y los esquemas exigen ciertos campos. Esto no sustituye validación de servidor completa. |
 
 ### Riesgos y aspectos no observados
 
-1. **Autorización insuficiente:** solo se valida identidad. No se verifica `req.user.role`; cualquier usuario autenticado puede alterar catálogo. Debe implementarse autorización de rol/permiso en backend.
+1. **Revocación de administrador:** los permisos se leen del claim firmado en el JWT. Si se degrada una cuenta, un token admin ya emitido conserva ese rol hasta expirar (dos horas); se debe esperar su expiración para que deje de autorizar.
 2. **Precio de pago controlado por cliente:** el controlador de Stripe construye el importe a partir de `req.body.items`. El navegador puede enviar cantidades o precios alterados. El backend debería recibir identificadores/cantidades, recuperar precio oficial de MongoDB y recalcular, verificando disponibilidad.
 3. **Pago sin confirmación persistente:** no hay webhook firmado, estado de orden ni idempotencia. Una URL `/success` solo demuestra que el navegador llegó a esa ruta, no que Stripe confirmó el pago.
 4. **Validación de entrada incompleta:** faltan reglas de longitud/formato, rangos de precio/cantidad, validación de IDs y sanitización/normalización consistente. El endpoint de registro tampoco valida políticas de contraseña.
@@ -477,7 +479,7 @@ sequenceDiagram
 
 ### Gestión de productos
 
-El cliente envía `POST`, `PUT` o `DELETE`; el middleware verifica JWT y luego el service aplica la operación de Mongoose. Las rutas no exigen `role: admin`, y no existe UI o API de gestión de pedidos.
+El cliente envía `POST`, `PUT` o `DELETE`; `isAuth` verifica JWT y `isAdmin` exige el rol `admin` antes de que el service aplique la operación de Mongoose. Las rutas de lectura permanecen públicas y no existe UI o API de gestión de pedidos.
 
 ---
 
@@ -595,7 +597,7 @@ Prioridad sugerida: **P0** bloquea seguridad/integridad de una operación; **P1*
 |---|---|---|
 | P0 | Calcular precio en servidor | Aceptar IDs y cantidades, cargar productos desde MongoDB, validar stock y construir los `line_items` con precios del catálogo, nunca confiar en importe enviado desde React. |
 | P0 | Confirmar pago y persistir pedidos | Crear entidad `Order`, asociar usuario/artículos/precio/estado y procesar webhooks de Stripe con verificación de firma, idempotencia y transición de estado. No tratar `/success` como evidencia de pago. |
-| P0 | Autorizar administración por rol | Crear middleware `isAdmin` que verifique claims/rol actualizado en backend y aplicarlo a escrituras; decidir explícitamente si el registro público puede crear administradores (normalmente no). |
+| P0 | Autorizar administración por rol | Implementado: middleware `isAdmin` protege escrituras; el registro público asigna `user`; un script local promueve cuentas existentes. Los tokens mantienen el rol hasta su expiración. |
 | P1 | Validación de servidor | Incorporar esquemas para registro, login, productos y checkout; validar IDs, números finitos/rangos, cantidades positivas, email normalizado y políticas de contraseña. |
 | P1 | Manejo uniforme de errores | Pasar errores Stripe al middleware, filtrar mensajes sensibles en producción y estandarizar respuestas con códigos de error rastreables. |
 | P1 | Mejorar sesión y rehidratación | Agregar endpoint protegido de usuario actual; limpiar header Axios en logout. Evaluar almacenamiento de token en cookie segura según requisitos y amenazas XSS/CSRF. |
@@ -681,10 +683,10 @@ Las respuestas siguientes están redactadas para defender lo que efectivamente e
 **Respuesta:** Los controllers de autenticación y productos envían errores a `errorHandler`, que registra stack y responde con `err.status || 500`. El middleware de autenticación responde 401 directamente. El controller de Stripe tiene su propio `catch` y responde 500 con el mensaje del error, así que la estrategia no es uniforme.
 
 **11. ¿Cómo se implementa el CRUD del catálogo?**  
-**Respuesta:** `productService` utiliza `save`, `find`, `findById`, `findByIdAndUpdate` y `findByIdAndDelete`. Los endpoints de lectura son públicos; escritura requiere token. No hay filtros, paginación, límites de campos ni comprobaciones de permisos por producto.
+**Respuesta:** `productService` utiliza `save`, `find`, `findById`, `findByIdAndUpdate` y `findByIdAndDelete`. Los endpoints de lectura son públicos; escritura requiere token de administrador. No hay filtros, paginación ni límites de campos.
 
 **12. ¿Qué diferencia hay entre autenticación y autorización aquí?**  
-**Respuesta:** Autenticación verifica que el token sea válido en `isAuth`. Autorización decide si la identidad puede realizar una operación. La aplicación solo hace la primera para CRUD: incluye `role` en JWT, pero no lo verifica para crear/editar/borrar. Por tanto, cualquier usuario autenticado puede ejecutar esas acciones.
+**Respuesta:** `isAuth` valida el token y `isAdmin` comprueba el rol para crear, actualizar o borrar productos. Sin token se responde 401; un usuario autenticado sin rol admin recibe 403. El registro fuerza rol `user`; para promover una cuenta se usa el comando local `npm run admin:grant` con confirmación del email.
 
 ### Base de datos
 
@@ -717,7 +719,7 @@ Las respuestas siguientes están redactadas para defender lo que efectivamente e
 ### Decisiones y evolución
 
 **21. ¿Qué mejoras priorizaría antes de producción?**  
-**Respuesta:** Primero proteger integridad y permisos: precios calculados por servidor, verificación de pagos, persistencia de órdenes, roles comprobados en backend y validación de entradas. Después agregaría rate limiting, hardening de cabeceras, manejo consistente de errores y pruebas automatizadas.
+**Respuesta:** La autorización de rol y la base de pruebas API ya están implementadas. Antes de producción priorizaría precios calculados en servidor, verificación de pagos, persistencia de órdenes, validación de entradas y revocación inmediata de permisos admin; después agregaría rate limiting, hardening de cabeceras y manejo uniforme de errores.
 
 **22. ¿Qué ventaja y desventaja tiene el carrito en Context?**  
 **Respuesta:** Context ofrece una implementación sencilla para compartir el mismo carrito entre catálogo, detalle y checkout, sin una dependencia adicional. La desventaja es que el estado solo vive en memoria, no coordina dispositivos ni se valida en servidor. En un desarrollo mayor evaluaría persistencia backend o un estado persistido, sin dejar que eso sustituya la validación al pagar.
@@ -726,7 +728,7 @@ Las respuestas siguientes están redactadas para defender lo que efectivamente e
 **Respuesta:** Checkout permite delegar la interfaz de pago al proveedor y el frontend solo usa `sessionId` para redirigir. En este proyecto la integración es básica: antes de producción agregaría verificación del importe, webhooks y persistencia de la orden. El repositorio no muestra procesamiento directo de datos de tarjeta.
 
 **24. ¿Qué mostraría para evidenciar que entiende las limitaciones?**  
-**Respuesta:** Distinguiría claramente lo que hace el prototipo de lo que falta: catálogo, CRUD, autenticación básica y creación de sesión sí están en código; inventario transaccional, autorización administrativa, pedido persistido y confirmación de pago no. También explicaría que `frontend/src/pages/Success.jsx` no equivale a una confirmación de Stripe y que los controles visuales del frontend nunca deben reemplazar permisos en el backend.
+**Respuesta:** Distinguiría claramente lo que hace el prototipo de lo que falta: catálogo, CRUD protegido por rol, autenticación básica y creación de sesión sí están en código; inventario transaccional, pedido persistido y confirmación de pago no. También explicaría que `frontend/src/pages/Success.jsx` no equivale a una confirmación de Stripe y que los controles visuales del frontend nunca deben reemplazar permisos en el backend.
 
 ---
 

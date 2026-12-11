@@ -22,10 +22,10 @@ El frontend está en [`frontend/`](./frontend/) y el servidor/API en [`backend/`
 - Consulta del catálogo y detalle de productos.
 - Registro e inicio de sesión con token JWT.
 - Carrito de compras mantenido en memoria en el navegador.
-- Creación, edición y eliminación de productos para usuarios autenticados.
+- Creación, edición y eliminación de productos solo para administradores.
 - Inicio de una sesión de Stripe Checkout y páginas de retorno de éxito/cancelación.
 
-La autenticación de las operaciones de productos solo comprueba que exista un token; el backend no distingue permisos administrativos por rol. El catálogo, carrito y pagos deben considerarse una implementación básica, no un flujo transaccional de producción.
+El registro público siempre crea cuentas con rol `user`. Las escrituras del catálogo requieren un JWT con rol `admin`; las lecturas siguen siendo públicas. El catálogo, carrito y pagos deben considerarse una implementación básica, no un flujo transaccional de producción.
 
 ## Requisitos
 
@@ -91,7 +91,7 @@ Vite muestra en la terminal la dirección local de la aplicación (normalmente `
 
 No hay un script en la raíz que inicie ambos procesos a la vez.
 
-Las pruebas del backend simulan los modelos de MongoDB para no tocar la base local ni datos de otros entornos. La prueba de autorización `403` queda pendiente hasta implementar roles de administrador en la siguiente tarea del roadmap.
+Las pruebas del backend simulan los modelos de MongoDB para no tocar la base local ni datos de otros entornos. Incluyen los casos `401`, `403`, registro, login y CRUD.
 
 ## Scripts disponibles
 
@@ -100,9 +100,20 @@ Las pruebas del backend simulan los modelos de MongoDB para no tocar la base loc
 | `backend/` | `npm run dev` | Inicia el servidor con Nodemon para desarrollo. |
 | `backend/` | `npm start` | Inicia el servidor con Node.js. |
 | `backend/` | `npm test` | Ejecuta pruebas API aisladas con el runner nativo de Node.js; no requiere una base de datos. |
+| `backend/` | `npm run admin:grant -- <email> --confirm-email=<mismo-email>` | Promueve una cuenta existente a administradora mediante acceso local a MongoDB. |
 | `frontend/` | `npm run dev` | Inicia el servidor de desarrollo de Vite. |
 | `frontend/` | `npm run build` | Genera el build de producción del frontend. |
 | `frontend/` | `npm run preview` | Previsualiza localmente el build generado. |
+
+### Otorgar rol de administrador
+
+Primero registra la cuenta que administrarás. Luego, desde `backend/`, ejecuta el comando con el email exacto dos veces para confirmar la cuenta objetivo:
+
+```powershell
+npm run admin:grant -- admin@example.com --confirm-email=admin@example.com
+```
+
+El comando requiere `MONGO_URI` en `backend/.env`, actualiza una cuenta existente y no expone una ruta pública para otorgar privilegios. Después, cierra la sesión e inicia sesión de nuevo para recibir un JWT con el rol actualizado. Un cambio de `role` enviado durante el registro se ignora.
 
 ## API disponible
 
@@ -114,9 +125,9 @@ Las rutas del backend están montadas bajo el prefijo `/api`:
 | `POST` | `/api/auth/login` | Iniciar sesión y obtener JWT. |
 | `GET` | `/api/products` | Consultar productos. |
 | `GET` | `/api/products/:id` | Consultar un producto. |
-| `POST` | `/api/products` | Crear un producto; requiere token. |
-| `PUT` | `/api/products/:id` | Actualizar un producto; requiere token. |
-| `DELETE` | `/api/products/:id` | Eliminar un producto; requiere token. |
+| `POST` | `/api/products` | Crear un producto; requiere token de administrador. |
+| `PUT` | `/api/products/:id` | Actualizar un producto; requiere token de administrador. |
+| `DELETE` | `/api/products/:id` | Eliminar un producto; requiere token de administrador. |
 | `POST` | `/api/payments/create-checkout-session` | Crear una sesión de Stripe Checkout. |
 
 ## Notas de despliegue

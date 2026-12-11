@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 import { config } from '../config/config.js';
 
 export const signupService = async ({ name, email, password }) => {
-  const user = new User({ name, email, password });
+  const user = new User({ name, email, password, role: 'user' });
   await user.save();
 };
 
