@@ -91,12 +91,15 @@ Vite muestra en la terminal la dirección local de la aplicación (normalmente `
 
 No hay un script en la raíz que inicie ambos procesos a la vez.
 
+Las pruebas del backend simulan los modelos de MongoDB para no tocar la base local ni datos de otros entornos. La prueba de autorización `403` queda pendiente hasta implementar roles de administrador en la siguiente tarea del roadmap.
+
 ## Scripts disponibles
 
 | Directorio | Comando | Descripción |
 |---|---|---|
 | `backend/` | `npm run dev` | Inicia el servidor con Nodemon para desarrollo. |
 | `backend/` | `npm start` | Inicia el servidor con Node.js. |
+| `backend/` | `npm test` | Ejecuta pruebas API aisladas con el runner nativo de Node.js; no requiere una base de datos. |
 | `frontend/` | `npm run dev` | Inicia el servidor de desarrollo de Vite. |
 | `frontend/` | `npm run build` | Genera el build de producción del frontend. |
 | `frontend/` | `npm run preview` | Previsualiza localmente el build generado. |

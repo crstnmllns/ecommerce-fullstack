@@ -80,12 +80,12 @@ Las versiones indicadas son los rangos declarados en los manifiestos (`package.j
 | Stripe.js `^1.49.0` | Redirección del navegador a Checkout con el identificador de sesión. | `frontend/src/pages/Checkout.jsx`. |
 | `@stripe/react-stripe-js ^2.1.0` | Dependencia disponible para integración Stripe en React; no se importa en el código observado. | `frontend/package.json`. |
 | CORS `^2.8.5` | Restringe orígenes permitidos en solicitudes de navegador. | Configuración en `backend/src/server.js`. |
-| dotenv `^16.5.0` | Carga variables desde `.env` en backend. | `backend/src/server.js`, `backend/src/config/config.js`, `backend/src/config/db.js`. |
+| dotenv `^16.5.0` | Carga variables desde `.env` en backend. | `backend/src/config/config.js`. |
 | Tailwind CSS `^3.3.2` | Estilos utilitarios y breakpoints responsive. | Clases JSX y directivas en `frontend/src/index.css`; configuración en `frontend/tailwind.config.js`. |
 | PostCSS y Autoprefixer | Procesamiento de CSS y prefijos de compatibilidad. | `frontend/postcss.config.js`, dependencias de desarrollo. |
 | Nodemon `^3.1.10` | Reinicio del servidor durante desarrollo. | Script `dev` en `backend/package.json`. |
 
-No se identifica TypeScript, un framework de pruebas, Docker, una herramienta de migraciones, ni una librería de formularios/validación declarada. Tampoco existe una configuración de despliegue de backend visible en el inventario; `frontend/public/_redirects` configura el fallback de rutas SPA en un hosting compatible, pero no documenta por sí solo el despliegue integral.
+No se identifica TypeScript, un framework de pruebas externo, Docker, una herramienta de migraciones, ni una librería de formularios/validación declarada. El backend usa el runner nativo `node:test` para pruebas API; aún no existe una configuración de despliegue de backend visible en el inventario. `frontend/public/_redirects` configura el fallback de rutas SPA en un hosting compatible, pero no documenta por sí solo el despliegue integral.
 
 ---
 
@@ -732,4 +732,4 @@ Las respuestas siguientes están redactadas para defender lo que efectivamente e
 
 ## Alcance y verificación de este documento
 
-El análisis se basa en los archivos fuente, configuraciones y manifiestos presentes en el repositorio, especialmente `backend/src/`, `frontend/src/`, `backend/package.json` y `frontend/package.json`. No se encontró README, archivo de ejemplo de variables, suite de tests ni configuración de despliegue integral. Las conclusiones sobre comportamiento se limitan a ese código; el documento no asume configuraciones de servicios externos que no estén versionadas.
+El análisis se basa en los archivos fuente, configuraciones, manifiestos, README y plantilla de entorno presentes en el repositorio, especialmente `backend/src/`, `backend/test/` y `frontend/src/`. La suite del backend cubre signup/login, respuestas 401 y CRUD con modelos simulados; la verificación 403 queda pendiente de la tarea de autorización. No se encontró una configuración de despliegue integral. Las conclusiones sobre comportamiento se limitan a ese código; el documento no asume configuraciones de servicios externos que no estén versionadas.
