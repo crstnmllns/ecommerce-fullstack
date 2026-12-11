@@ -54,6 +54,8 @@ STRIPE_SECRET_KEY=<CLAVE_SECRETA_DE_STRIPE>
 
 `MONGO_URI` y `JWT_SECRET` son necesarios para la aplicación. `STRIPE_SECRET_KEY` se requiere para crear sesiones de pago. Reemplaza los valores de ejemplo; usa las credenciales de prueba de Stripe durante el desarrollo. No compartas ni confirmes el archivo `.env`.
 
+El backend valida `MONGO_URI` y `JWT_SECRET` al iniciar y solo abre el puerto después de conectarse a MongoDB. `STRIPE_SECRET_KEY` puede omitirse si no vas a usar pagos; en ese caso, el endpoint de checkout responde que los pagos no están configurados. El endpoint `GET http://localhost:5000/health/ready` devuelve `200` cuando MongoDB está conectada y `503` si no está lista.
+
 ### Frontend
 
 Crea `frontend/.env` (Git también lo ignora) con estos valores:

@@ -1,14 +1,15 @@
 import express from 'express';
 import cors from 'cors';
-import { connectDB } from './config/db.js';
 import authRoutes from './routes/auth.js';
 import productRoutes from './routes/products.js';
 import paymentRoutes from './routes/payments.js';
-import dotenv from 'dotenv';
 import { errorHandler } from './middleware/errorHandler.js';
+import { config, validateConfig } from './config/config.js';
+import { connectDB, isDatabaseReady } from './config/db.js';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 
-dotenv.config();
-const app = express();
+export const app = express();
 
 const allowedOrigins = [
   'http://localhost:5173',
@@ -28,7 +29,15 @@ app.use(cors({
 
 app.use(express.json());
 
-connectDB();
+export const readinessHandler = (_req, res) => {
+  if (!isDatabaseReady()) {
+    return res.status(503).json({ status: 'not_ready', database: 'disconnected' });
+  }
+
+  return res.status(200).json({ status: 'ready', database: 'connected' });
+};
+
+app.get('/health/ready', readinessHandler);
 
 app.use('/api/auth', authRoutes);
 app.use('/api/products', productRoutes);
@@ -36,5 +45,26 @@ app.use('/api/payments', paymentRoutes);
 
 app.use(errorHandler);
 
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.log(`🚀 Server en puerto ${PORT}`));
+export const startServer = async () => {
+  validateConfig();
+  await connectDB();
+
+  return new Promise((resolve, reject) => {
+    const server = app.listen(config.port, () => {
+      console.log(`🚀 Server en puerto ${config.port}`);
+      resolve(server);
+    });
+
+    server.once('error', reject);
+  });
+};
+
+const isMainModule = process.argv[1]
+  && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isMainModule) {
+  startServer().catch((error) => {
+    console.error(`❌ No se pudo iniciar el backend: ${error.message}`);
+    process.exitCode = 1;
+  });
+}

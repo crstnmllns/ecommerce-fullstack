@@ -202,11 +202,11 @@ En `frontend/src/components/Header.jsx` el menú de navegación usa `hidden md:f
 
 ### Inicio y configuración del servidor
 
-`backend/src/server.js` carga dotenv, crea Express, configura CORS para `http://localhost:5173` y `https://e-full-stack.netlify.app`, permite solicitudes sin `Origin`, activa `express.json()`, inicia la conexión a MongoDB, monta las rutas y finalmente el middleware de errores. El puerto es `process.env.PORT || 5000`.
+`backend/src/server.js` carga dotenv, crea Express, configura CORS para `http://localhost:5173` y `https://e-full-stack.netlify.app`, permite solicitudes sin `Origin`, activa `express.json()`, monta las rutas y finalmente el middleware de errores. `startServer()` valida la configuración y espera la conexión a MongoDB antes de abrir el puerto. El puerto predeterminado es `5000`; `PORT`, si se define, debe ser un entero entre 1 y 65535.
 
-La llamada `connectDB()` no se espera antes de `app.listen()`: el proceso empieza a escuchar mientras la conexión se completa. `backend/src/config/db.js` termina el proceso si falla la conexión, pero puede haber una ventana inicial de solicitudes antes de que MongoDB esté listo.
+`GET /health/ready` responde `200` con `{"status":"ready","database":"connected"}` si Mongoose está conectado y `503` con `{"status":"not_ready","database":"disconnected"}` en caso contrario. Si falta `MONGO_URI` o `JWT_SECRET`, o la conexión inicial a MongoDB falla, el backend informa el problema y no abre el puerto. La clave Stripe solo es necesaria al solicitar un checkout.
 
-`backend/src/config/config.js` centraliza puerto, URI Mongo, secreto JWT y clave secreta Stripe. Algunos módulos usan esta configuración y otros consultan `process.env` directamente.
+`backend/src/config/config.js` centraliza puerto, URI Mongo, secreto JWT y clave secreta Stripe, y valida las variables obligatorias antes de iniciar. Los módulos de autenticación y base de datos usan esta configuración; el middleware JWT todavía lee `process.env.JWT_SECRET` directamente.
 
 ### Rutas y operaciones
 

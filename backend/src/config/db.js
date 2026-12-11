@@ -1,13 +1,13 @@
 import mongoose from 'mongoose';
-import dotenv from 'dotenv';
-dotenv.config();
+import { config } from './config.js';
 
 export const connectDB = async () => {
   try {
-    await mongoose.connect(process.env.MONGO_URI);
+    await mongoose.connect(config.mongoUri);
     console.log('✅ MongoDB conectado');
-  } catch (err) {
-    console.error(err);
-    process.exit(1);
+  } catch {
+    throw new Error('No se pudo conectar a MongoDB. Verifica MONGO_URI y que la instancia esté disponible.');
   }
 };
+
+export const isDatabaseReady = () => mongoose.connection.readyState === 1;
