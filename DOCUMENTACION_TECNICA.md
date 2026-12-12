@@ -45,8 +45,8 @@ El código no implementa un ciclo de comercio completo de producción: persiste 
 | Carrito | Implementado en estado React en memoria; se pierde al recargar |
 | Crear, editar y eliminar productos | API protegida por token; interfaz los muestra a todo usuario que el frontend considere conectado |
 | Crear sesión Stripe Checkout | Implementado; el backend obtiene nombre y precio del catálogo en MongoDB y valida disponibilidad |
-| Confirmación verificable de pago | No implementada: no hay webhook ni consulta de sesión |
-| Pedidos e historial | No implementados |
+| Confirmación verificable de pago | Webhook Stripe firmado actualiza el pedido; aún no hay consulta de sesión/orden |
+| Pedidos e historial | Se persisten pedidos, aún no hay endpoint de historial |
 | Gestión de inventario | El checkout comprueba stock disponible; todavía no lo reserva ni descuenta de forma atómica |
 | Notificaciones de interfaz | No se observa una librería ni un patrón de notificación; los errores suelen ir a consola |
 
@@ -104,9 +104,10 @@ flowchart LR
     API -->|Stripe SDK: crear sesión| ST[Stripe Checkout]
     SPA -->|Stripe.js: redirigir por sessionId| ST
     ST -->|success_url / cancel_url| SPA
+    ST -->|webhook firmado| API
 ```
 
-El diagrama representa la integración programada. No existe en el código un callback/webhook de Stripe que confirme el pago al backend.
+El navegador vuelve a las rutas de éxito/cancelación, mientras Stripe notifica el resultado al webhook del backend. El estado persistido cambia solo después de verificar la firma, la sesión y, para pagos exitosos, moneda e importe.
 
 ### Organización por capas en el servidor
 
@@ -223,6 +224,7 @@ Todas las rutas API llevan prefijo `/api` por el montaje en `backend/src/server.
 | PUT | `/api/products/:id` | `isAuth` | Actualizar producto. |
 | DELETE | `/api/products/:id` | `isAuth` | Eliminar producto. |
 | POST | `/api/payments/create-checkout-session` | — | Recibir `items: [{ productId, quantity }]`, consultar el catálogo, persistir un pedido pendiente y crear una sesión Stripe asociada. |
+| POST | `/api/payments/webhook` | Cuerpo raw + `stripe-signature` | Verificar firma e idempotencia; cambiar el estado del pedido ante eventos válidos. |
 
 Definiciones en `backend/src/routes/auth.js`, `backend/src/routes/products.js` y `backend/src/routes/payments.js`.
 
@@ -234,6 +236,7 @@ Definiciones en `backend/src/routes/auth.js`, `backend/src/routes/products.js` y
 - `backend/src/services/productService.js` usa Mongoose para `save`, `find`, `findById`, `findByIdAndUpdate` y `findByIdAndDelete`.
 - `backend/src/controllers/paymentController.js` solicita al servicio de checkout el pedido y la sesión Stripe; devuelve `sessionId` y `orderId`.
 - `backend/src/services/checkoutService.js` consulta precios/stock, guarda el pedido pendiente y crea la sesión Stripe con `orderId` en `metadata` y `client_reference_id`.
+- `backend/src/services/stripeWebhookService.js` valida la firma y procesa eventos Checkout completados, fallidos o expirados; `StripeEvent` conserva los IDs procesados.
 
 ### Recorrido de petición
 
@@ -288,12 +291,13 @@ La persistencia es MongoDB, conectada mediante Mongoose. `backend/src/config/db.
 | `User` / `users` | `name`, `email`, `password`, `role`, timestamps | `name`, `email`, `password` requeridos; `email` único; `role` predeterminado a `user`; contraseña se hashea en hook `pre('save')`. |
 | `Product` / `products` | `name`, `description`, `price`, `imageURL`, `stock`, timestamps | `name` y `price` requeridos; `stock` predeterminado a 0. La API valida precio entero positivo y stock entero no negativo con Zod; el checkout comprueba disponibilidad, pero no reserva stock. |
 | `Order` / `orders` | `userId`, `stripeSessionId`, `items`, `totalAmount`, `currency`, `status`, timestamps | `userId` es opcional para conservar checkout de invitado. Los artículos guardan copia de ID, nombre, precio unitario, cantidad y subtotal. Estados admitidos: `pending`, `paid`, `failed`, `expired`; por ahora el checkout crea `pending` y lo enlaza a Stripe. |
+| `StripeEvent` / `stripeevents` | `eventId`, `eventType`, `orderId`, `status`, `processedAt`, timestamps | `eventId` es único; guarda los webhooks procesados para que los reintentos no repitan una transición ya completada. |
 
-Los esquemas se encuentran en `backend/src/models/User.js`, `backend/src/models/Product.js` y `backend/src/models/Order.js`. Habilitan `timestamps`, agregando marcas de creación y actualización.
+Los esquemas se encuentran en `backend/src/models/User.js`, `backend/src/models/Product.js`, `backend/src/models/Order.js` y `backend/src/models/StripeEvent.js`. Habilitan `timestamps`, agregando marcas de creación y actualización.
 
 ### Relaciones y consultas
 
-`Order.items.productId` referencia productos, `Order.userId` puede referenciar un usuario y `stripeSessionId` asocia la orden con Stripe. Los pedidos guardan una instantánea de los datos facturados para que cambios futuros del catálogo no alteren el importe histórico. No hay aún endpoint para consultarlos ni webhook que confirme su estado; tampoco se reserva inventario.
+`Order.items.productId` referencia productos, `Order.userId` puede referenciar un usuario y `stripeSessionId` asocia la orden con Stripe. Los pedidos guardan una instantánea de los datos facturados para que cambios futuros del catálogo no alteren el importe histórico. `StripeEvent.orderId` enlaza cada notificación procesada con el pedido. Aún no hay endpoint de consulta de pedidos ni se reserva inventario.
 
 Operaciones CRUD de producto:
 
@@ -370,8 +374,8 @@ El diagrama muestra las dos colecciones y sus campos, sin conectarlas porque **n
 - **Qué hace:** el navegador envía IDs de productos y cantidades; el backend consulta los datos vigentes del catálogo y devuelve una sesión Stripe para redirección.
 - **Frontend:** `frontend/src/pages/Checkout.jsx` obtiene Stripe.js con `VITE_STRIPE_PUBLISHABLE_KEY`, llama a `/payments/create-checkout-session` y ejecuta `redirectToCheckout`.
 - **Backend:** `backend/src/controllers/paymentController.js` delega en `backend/src/services/checkoutService.js`. El servicio carga los productos con Mongoose, verifica stock disponible y crea la sesión Stripe Node con nombre y precio de MongoDB, método `card`, modo `payment`, moneda `CLP` y URLs de retorno basadas en `Origin`.
-- **Persistencia:** ninguna para carrito, orden o pago.
-- **Límites:** el backend no confía en nombre o precio del navegador y sí comprueba disponibilidad al crear la sesión; esa comprobación no reserva ni descuenta stock y puede quedar obsoleta antes de confirmar el pago. No registra pedido ni valida el pago con webhook. La página `Success` no comprueba que la transacción haya sido cobrada.
+- **Persistencia:** se guarda una orden pendiente con instantánea de artículos e importes; `StripeEvent` registra IDs de eventos procesados.
+- **Límites:** el backend no confía en nombre o precio del navegador y comprueba disponibilidad al crear la sesión; no reserva ni descuenta stock y esa comprobación puede quedar obsoleta antes de confirmar el pago. El webhook firmado comprueba sesión, importe y moneda antes de cambiar el estado, pero la página `Success` todavía no consulta ese estado.
 
 La construcción de las líneas de pago en `backend/src/services/checkoutService.js` usa nombre y precio del catálogo consultado:
 
@@ -388,7 +392,7 @@ El navegador solo envía `productId` y `quantity`; el servicio rechaza IDs sin p
 
 ### Capacidades que no aparecen implementadas
 
-No se encuentra administración de pedidos, historial de compras, cálculo de envío/impuestos, gestión de clientes, descuentos, categorías, reseñas, recuperación de acceso, notificaciones de correo ni webhook de Stripe.
+No se encuentra administración de pedidos, historial de compras, cálculo de envío/impuestos, gestión de clientes, descuentos, categorías, reseñas, recuperación de acceso ni notificaciones de correo. El webhook de Stripe existe, pero no hay pantalla o endpoint de historial de pedidos.
 
 ---
 
@@ -412,7 +416,7 @@ Esta sección describe lo encontrado en el código y recomendaciones defensivas;
 
 1. **Revocación de administrador:** los permisos se leen del claim firmado en el JWT. Si se degrada una cuenta, un token admin ya emitido conserva ese rol hasta expirar (dos horas); se debe esperar su expiración para que deje de autorizar.
 2. **Stock no reservado de forma atómica:** el checkout comprueba que la cantidad solicitada esté disponible, pero no reserva ni descuenta unidades. Si dos compradores validan las mismas existencias a la vez, ambos podrían recibir una sesión; la tarea posterior de inventario debe definir una operación atómica y la liberación ante pagos fallidos o expirados.
-3. **Pago sin confirmación persistente:** no hay webhook firmado, estado de orden ni idempotencia. Una URL `/success` solo demuestra que el navegador llegó a esa ruta, no que Stripe confirmó el pago.
+3. **Consulta de pago pendiente:** el webhook firmado actualiza el estado e ignora eventos repetidos; no hay aún endpoint de consulta para el cliente. Una URL `/success` sigue sin demostrar por sí sola que Stripe confirmó el pago.
 4. **Validación de entrada incompleta:** faltan reglas de longitud/formato, rangos de precio/cantidad, validación de IDs y sanitización/normalización consistente. El endpoint de registro tampoco valida políticas de contraseña.
 5. **Token en `localStorage`:** persiste tras recarga y queda accesible al JavaScript de la página. Una vulnerabilidad XSS podría exponerlo. Evaluar cookie `HttpOnly`, `Secure`, `SameSite` y protecciones CSRF según el modelo de sesión.
 6. **Logs del servidor sin estructura:** las respuestas de errores internos son genéricas en producción, pero los errores `5xx` todavía se registran con `console.error`. Al incorporar logging estructurado, se debe mantener la redacción de secretos y datos personales.
@@ -476,12 +480,17 @@ sequenceDiagram
     API->>DB: Consultar productos por ID
     DB-->>API: Nombre, precio y stock vigentes
     API->>API: Validar existencia y disponibilidad
-    API->>ST: Crear sesión con datos del catálogo
+    API->>DB: Guardar Order pending
+    API->>ST: Crear sesión con datos del catálogo y orderId
     ST-->>API: session.id
-    API-->>UI: {sessionId}
+    API->>DB: Guardar relación con sesión
+    API-->>UI: {sessionId, orderId}
     UI->>ST: redirectToCheckout(sessionId)
     ST-->>UI: Redirección posterior a /success o /cancel
-    Note over UI,API: No hay webhook ni comprobación de pago en el backend
+    ST->>API: POST webhook con firma y evento
+    API->>API: Verificar firma e idempotencia
+    API->>DB: Cambiar estado solo si importe y moneda coinciden
+    Note over UI,API: La página de retorno aún no consulta el estado persistido
 ```
 
 ### Gestión de productos
@@ -603,7 +612,7 @@ Prioridad sugerida: **P0** bloquea seguridad/integridad de una operación; **P1*
 | Prioridad | Mejora | Motivo / enfoque |
 |---|---|---|
 | P0 (completado) | Calcular precio en servidor | El checkout acepta IDs y cantidades, carga productos desde MongoDB, valida disponibilidad y construye los `line_items` con precios del catálogo. Falta reservar o descontar stock de forma atómica al avanzar el flujo de pago. |
-| P0 (parcialmente completado) | Confirmar pago y persistir pedidos | El checkout crea un `Order` pendiente con artículos/importe y lo asocia a Stripe. Sigue pendiente el webhook firmado e idempotente para confirmar el pago y transicionar el estado. No tratar `/success` como evidencia de pago. |
+| P0 (parcialmente completado) | Confirmar pago y persistir pedidos | El checkout crea un `Order` pendiente; el webhook firmado valida importe/moneda e idempotencia y actualiza su estado. Sigue pendiente la consulta segura del estado desde el retorno. No tratar `/success` como evidencia de pago. |
 | P0 | Autorizar administración por rol | Implementado: middleware `isAdmin` protege escrituras; el registro público asigna `user`; un script local promueve cuentas existentes. Los tokens mantienen el rol hasta su expiración. |
 | P1 | Validación de servidor | Incorporar esquemas para registro, login, productos y checkout; validar IDs, números finitos/rangos, cantidades positivas, email normalizado y políticas de contraseña. |
 | P1 | Manejo uniforme de errores | Pasar errores Stripe al middleware, filtrar mensajes sensibles en producción y estandarizar respuestas con códigos de error rastreables. |
@@ -641,11 +650,11 @@ Prioridad sugerida: **P0** bloquea seguridad/integridad de una operación; **P1*
 | Bearer token | Convención para enviar un token en `Authorization`; `isAuth` toma el segundo segmento de la cabecera. |
 | CORS | Política del navegador para llamadas entre orígenes; Express define orígenes permitidos. No es autenticación. |
 | Pasarela de pago | Servicio que procesa pagos; el proyecto usa Stripe Checkout y redirige al comprador. |
-| Webhook | Notificación servidor-a-servidor de un evento; no hay endpoint webhook Stripe en el código actual. |
+| Webhook | Notificación servidor-a-servidor; Stripe firma los eventos que recibe `/api/payments/webhook`. |
 | Variable de entorno | Configuración externa al código; `MONGO_URI` conecta Mongo y `VITE_API_URL` configura el cliente. |
 | Build | Compilación de los archivos fuente para servirlos; `npm run build` ejecuta Vite. |
 | Proxy de desarrollo | Reenvío local de rutas durante desarrollo; Vite pasa `/api` al servidor puerto 5000. |
-| Idempotencia | Garantía de que repetir una operación no la ejecuta varias veces; sería necesaria para procesar webhooks/pedidos de forma segura. |
+| Idempotencia | Garantía de que repetir una operación no duplica sus efectos; el modelo `StripeEvent` guarda los IDs webhook procesados. |
 
 ---
 
@@ -715,10 +724,10 @@ Las respuestas siguientes están redactadas para defender lo que efectivamente e
 **Respuesta:** `authService.loginService` firma `id` y `role` con `JWT_SECRET` y expiración de dos horas. El token se manda como Bearer. La verificación usa `process.env.JWT_SECRET` en el middleware; es importante mantener ambas referencias sincronizadas con la misma configuración.
 
 **18. ¿El flujo de pago confirma realmente la compra?**  
-**Respuesta:** No. El backend crea un pedido `pending` y una sesión Stripe enlazada; el cliente redirige. Las rutas `/success` y `/cancel` solo muestran pantallas. Aún falta el webhook firmado que confirme el pago y la consulta segura del estado.
+**Respuesta:** El backend crea un pedido `pending` y una sesión Stripe enlazada. Un webhook firmado valida el evento y actualiza el estado; las rutas `/success` y `/cancel` siguen siendo pantallas y todavía no consultan ese estado.
 
 **19. ¿Cómo evitaría que un cliente manipule el precio?**  
-**Respuesta:** El contrato envía identificador de producto y cantidad. El servicio recupera nombre y precio vigentes desde MongoDB y comprueba disponibilidad; persiste una copia de esos importes y construye la sesión Stripe con los mismos datos. La reserva/descuento atómico y confirmación mediante webhook firmado e idempotente siguen pendientes.
+**Respuesta:** El contrato envía identificador de producto y cantidad. El servicio recupera nombre y precio vigentes desde MongoDB y comprueba disponibilidad; persiste una copia de esos importes y construye la sesión Stripe con los mismos datos. El webhook también compara moneda e importe antes de confirmar. La reserva/descuento atómico sigue pendiente.
 
 **20. ¿Qué información nunca debe ir en el frontend?**  
 **Respuesta:** `STRIPE_SECRET_KEY`, `JWT_SECRET` y credenciales de MongoDB. Las variables `VITE_*` se publican en el bundle del navegador, por lo que solo deben contener valores públicos, como la clave publicable Stripe y una URL de API.
@@ -732,7 +741,7 @@ Las respuestas siguientes están redactadas para defender lo que efectivamente e
 **Respuesta:** Context ofrece una implementación sencilla para compartir el mismo carrito entre catálogo, detalle y checkout, sin una dependencia adicional. La desventaja es que el estado solo vive en memoria, no coordina dispositivos ni se valida en servidor. En un desarrollo mayor evaluaría persistencia backend o un estado persistido, sin dejar que eso sustituya la validación al pagar.
 
 **23. ¿Por qué usar Stripe Checkout en vez de manejar tarjetas directamente?**  
-**Respuesta:** Checkout permite delegar la interfaz de pago al proveedor y el frontend solo usa `sessionId` para redirigir. En este proyecto la integración guarda el pedido pendiente y lo asocia con la sesión; aún falta verificación del importe mediante webhook firmado e idempotente. El repositorio no muestra procesamiento directo de datos de tarjeta.
+**Respuesta:** Checkout permite delegar la interfaz de pago al proveedor y el frontend solo usa `sessionId` para redirigir. En este proyecto se guarda el pedido pendiente y un webhook firmado valida el importe, moneda e idempotencia. El repositorio no muestra procesamiento directo de datos de tarjeta.
 
 **24. ¿Qué mostraría para evidenciar que entiende las limitaciones?**  
 **Respuesta:** Distinguiría claramente lo que hace el prototipo de lo que falta: catálogo, CRUD protegido por rol, autenticación básica, pedido pendiente persistido y creación de sesión sí están en código; inventario transaccional y confirmación de pago no. También explicaría que `frontend/src/pages/Success.jsx` no equivale a una confirmación de Stripe y que los controles visuales del frontend nunca deben reemplazar permisos en el backend.

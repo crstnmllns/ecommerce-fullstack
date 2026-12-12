@@ -2,7 +2,7 @@
 
 Aplicación web de comercio electrónico construida con React y Node.js. Incluye un catálogo de productos, registro e inicio de sesión, carrito en el navegador y creación de una sesión de pago con Stripe Checkout. El backend ofrece una API REST y guarda usuarios y productos en MongoDB.
 
-> El proyecto cubre flujos básicos de demostración. Persiste pedidos pendientes vinculados a sesiones Stripe, pero aún no confirma pagos mediante webhook ni actualiza inventario.
+> El proyecto cubre flujos básicos de demostración. Persiste pedidos y actualiza su estado mediante webhook firmado; todavía no actualiza inventario ni ofrece historial de compras.
 
 ## Tecnologías
 
@@ -50,11 +50,12 @@ PORT=5000
 MONGO_URI=<URI_DE_MONGODB>
 JWT_SECRET=<SECRETO_ALEATORIO_LARGO>
 STRIPE_SECRET_KEY=<CLAVE_SECRETA_DE_STRIPE>
+STRIPE_WEBHOOK_SECRET=<SECRETO_DE_FIRMA_DEL_WEBHOOK>
 ```
 
-`MONGO_URI` y `JWT_SECRET` son necesarios para la aplicación. `STRIPE_SECRET_KEY` se requiere para crear sesiones de pago. Reemplaza los valores de ejemplo; usa las credenciales de prueba de Stripe durante el desarrollo. No compartas ni confirmes el archivo `.env`.
+`MONGO_URI` y `JWT_SECRET` son necesarios para la aplicación. `STRIPE_SECRET_KEY` se requiere para crear sesiones de pago y `STRIPE_WEBHOOK_SECRET` para aceptar webhooks firmados. Reemplaza los valores de ejemplo; usa las credenciales de prueba de Stripe durante el desarrollo. No compartas ni confirmes el archivo `.env`.
 
-El backend valida `MONGO_URI` y `JWT_SECRET` al iniciar y solo abre el puerto después de conectarse a MongoDB. `STRIPE_SECRET_KEY` puede omitirse si no vas a usar pagos; en ese caso, el endpoint de checkout responde que los pagos no están configurados. El endpoint `GET http://localhost:5000/health/ready` devuelve `200` cuando MongoDB está conectada y `503` si no está lista.
+El backend valida `MONGO_URI` y `JWT_SECRET` al iniciar y solo abre el puerto después de conectarse a MongoDB. `STRIPE_SECRET_KEY` puede omitirse si no vas a usar pagos; `STRIPE_WEBHOOK_SECRET` solo hace falta para recibir eventos firmados. El endpoint `GET http://localhost:5000/health/ready` devuelve `200` cuando MongoDB está conectada y `503` si no está lista.
 
 ### Frontend
 
@@ -129,8 +130,11 @@ Las rutas del backend están montadas bajo el prefijo `/api`:
 | `PUT` | `/api/products/:id` | Actualizar un producto; requiere token de administrador. |
 | `DELETE` | `/api/products/:id` | Eliminar un producto; requiere token de administrador. |
 | `POST` | `/api/payments/create-checkout-session` | Crear una sesión de Stripe Checkout. |
+| `POST` | `/api/payments/webhook` | Recibir eventos Stripe; requiere firma válida y configuración del secreto webhook. |
 
-Una respuesta de checkout incluye `sessionId` y `orderId`. El pedido se guarda inicialmente como `pending`, con una copia de los productos, cantidades, precios y total del catálogo; Stripe recibe el `orderId` en `metadata` para que el webhook pueda asociarlo. Actualmente el checkout admite invitados. Todavía no hay endpoint de consulta de pedidos ni confirmación de pago; el estado `paid` se completará mediante la tarea de webhook.
+Una respuesta de checkout incluye `sessionId` y `orderId`. El pedido se guarda inicialmente como `pending`, con una copia de los productos, cantidades, precios y total del catálogo; Stripe recibe el `orderId` en `metadata` para que el webhook pueda asociarlo. Actualmente el checkout admite invitados. Todavía no hay endpoint de consulta de pedidos.
+
+El endpoint `POST /api/payments/webhook` recibe eventos Stripe con cuerpo raw, valida `stripe-signature` usando `STRIPE_WEBHOOK_SECRET` y registra el ID del evento para que los reintentos no repitan la transición. En desarrollo, configura el reenvío de Stripe CLI hacia `http://localhost:5000/api/payments/webhook` y copia el secreto `whsec_...` que entrega en `STRIPE_WEBHOOK_SECRET`.
 
 El checkout recibe un cuerpo con IDs de producto y cantidades, por ejemplo: `{"items":[{"productId":"<ObjectId>","quantity":2}]}`. El servidor consulta nombre, precio y stock en MongoDB; no se deben enviar precio ni nombre como fuente de cobro.
 

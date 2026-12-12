@@ -6,7 +6,8 @@ export const config = {
   port: process.env.PORT === undefined ? 5000 : Number(process.env.PORT),
   mongoUri: process.env.MONGO_URI,
   jwtSecret: process.env.JWT_SECRET,
-  stripeSecretKey: process.env.STRIPE_SECRET_KEY
+  stripeSecretKey: process.env.STRIPE_SECRET_KEY,
+  stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET
 };
 
 export const validateConfig = (environment = process.env) => {

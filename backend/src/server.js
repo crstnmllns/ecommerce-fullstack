@@ -3,6 +3,7 @@ import cors from 'cors';
 import authRoutes from './routes/auth.js';
 import productRoutes from './routes/products.js';
 import paymentRoutes from './routes/payments.js';
+import stripeWebhookRoutes from './routes/stripeWebhook.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { HttpError } from './errors/HttpError.js';
 import { config, validateConfig } from './config/config.js';
@@ -28,6 +29,8 @@ app.use(cors({
   credentials: true
 }));
 
+// Stripe signs the exact request bytes, so the webhook must run before JSON parsing.
+app.use('/api/payments/webhook', stripeWebhookRoutes);
 app.use(express.json());
 
 export const readinessHandler = (_req, res) => {

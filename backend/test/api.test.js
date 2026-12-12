@@ -1,15 +1,23 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import jwt from 'jsonwebtoken';
+import Stripe from 'stripe';
 
 process.env.JWT_SECRET = 'api-tests-only-secret';
+process.env.STRIPE_SECRET_KEY = 'sk_test_api_tests_key';
+process.env.STRIPE_WEBHOOK_SECRET = 'whsec_api_tests_secret';
 
-const [{ app }, { default: User }, { default: Product }, { default: Order }, { createCheckoutSession }] = await Promise.all([
+const [
+  { app }, { default: User }, { default: Product }, { default: Order },
+  { default: StripeEvent }, { createCheckoutSession }, { processStripeWebhook }
+] = await Promise.all([
   import('../src/server.js'),
   import('../src/models/User.js'),
   import('../src/models/Product.js'),
   import('../src/models/Order.js'),
-  import('../src/services/checkoutService.js')
+  import('../src/models/StripeEvent.js'),
+  import('../src/services/checkoutService.js'),
+  import('../src/services/stripeWebhookService.js')
 ]);
 
 let server;
@@ -440,4 +448,181 @@ test('duplicate checkout lines are combined before checking stock', async (conte
   }), { status: 409 });
 
   assert.equal(stripeCalls, 0);
+});
+
+const webhookEvent = (overrides = {}) => ({
+  id: 'evt_payment_completed_1',
+  type: 'checkout.session.completed',
+  data: { object: {
+    id: 'cs_test_webhook_1',
+    metadata: { orderId: '507f1f77bcf86cd799439011' },
+    client_reference_id: '507f1f77bcf86cd799439011',
+    payment_status: 'paid',
+    amount_total: 25980,
+    currency: 'clp'
+  } },
+  ...overrides
+});
+
+const fakeStripeClient = (event, { invalidSignature = false } = {}) => ({
+  webhooks: {
+    constructEvent: (payload, signature, secret) => {
+      assert.ok(Buffer.isBuffer(payload));
+      assert.equal(signature, 'test-signature');
+      assert.equal(secret, 'whsec_api_tests_secret');
+      if (invalidSignature) throw new Error('invalid signature');
+      return event;
+    }
+  }
+});
+
+test('Stripe webhook verifies the signature and changes a matching pending order to paid once', async (context) => {
+  const orderId = '507f1f77bcf86cd799439011';
+  const order = { _id: orderId, stripeSessionId: 'cs_test_webhook_1', status: 'pending', currency: 'CLP', totalAmount: 25980 };
+  const records = new Map();
+  let orderUpdates = 0;
+  context.mock.method(StripeEvent, 'findOne', async ({ eventId }) => records.get(eventId) || null);
+  context.mock.method(StripeEvent, 'create', async (record) => {
+    const stored = { ...record };
+    records.set(record.eventId, stored);
+    return stored;
+  });
+  context.mock.method(StripeEvent, 'updateOne', async ({ eventId }, update) => {
+    Object.assign(records.get(eventId), update.$set);
+    return { modifiedCount: 1 };
+  });
+  context.mock.method(Order, 'findOne', async (query) => {
+    assert.equal(query._id.toString(), orderId);
+    assert.equal(query.stripeSessionId, order.stripeSessionId);
+    return order;
+  });
+  context.mock.method(Order, 'updateOne', async (query, update) => {
+    assert.equal(query.status, 'pending');
+    order.status = update.$set.status;
+    orderUpdates += 1;
+    return { modifiedCount: 1 };
+  });
+
+  const options = {
+    stripeClient: fakeStripeClient(webhookEvent()),
+    webhookSecret: 'whsec_api_tests_secret'
+  };
+  const first = await processStripeWebhook(Buffer.from('{}'), 'test-signature', options);
+  const duplicate = await processStripeWebhook(Buffer.from('{}'), 'test-signature', options);
+
+  assert.deepEqual(first, { received: true, status: 'paid' });
+  assert.deepEqual(duplicate, { received: true, duplicate: true });
+  assert.equal(order.status, 'paid');
+  assert.equal(orderUpdates, 1);
+  assert.equal(records.get('evt_payment_completed_1').status, 'processed');
+});
+
+test('Stripe webhook rejects an invalid signature and does not change an order', async () => {
+  await assert.rejects(processStripeWebhook(Buffer.from('{}'), 'test-signature', {
+    stripeClient: fakeStripeClient(webhookEvent(), { invalidSignature: true }),
+    webhookSecret: 'whsec_api_tests_secret'
+  }), { status: 400, message: 'La firma del webhook de Stripe no es válida.' });
+});
+
+test('Stripe webhook rejects payment amounts that do not match the order', async (context) => {
+  const records = new Map();
+  const orderId = '507f1f77bcf86cd799439011';
+  const order = { _id: orderId, stripeSessionId: 'cs_test_webhook_1', status: 'pending', currency: 'CLP', totalAmount: 25980 };
+  context.mock.method(StripeEvent, 'findOne', async () => null);
+  context.mock.method(StripeEvent, 'create', async (record) => {
+    records.set(record.eventId, { ...record });
+    return records.get(record.eventId);
+  });
+  context.mock.method(Order, 'findOne', async () => order);
+  let updateCalls = 0;
+  context.mock.method(Order, 'updateOne', async () => { updateCalls += 1; });
+
+  await assert.rejects(processStripeWebhook(Buffer.from('{}'), 'test-signature', {
+    stripeClient: fakeStripeClient(webhookEvent({ data: { object: {
+      ...webhookEvent().data.object,
+      amount_total: 1
+    } } })),
+    webhookSecret: 'whsec_api_tests_secret'
+  }), { status: 400 });
+  assert.equal(updateCalls, 0);
+});
+
+test('Stripe webhook records failed and expired checkout states', async () => {
+  for (const [type, expectedStatus] of [
+    ['checkout.session.async_payment_failed', 'failed'],
+    ['checkout.session.expired', 'expired']
+  ]) {
+    const order = { _id: '507f1f77bcf86cd799439011', stripeSessionId: 'cs_test_webhook_1', status: 'pending' };
+    const storedEvents = new Map();
+    const orderModel = {
+      findOne: async () => order,
+      updateOne: async (_query, update) => { order.status = update.$set.status; }
+    };
+    const eventModel = {
+      findOne: async ({ eventId }) => storedEvents.get(eventId) || null,
+      create: async (record) => {
+        const stored = { ...record };
+        storedEvents.set(record.eventId, stored);
+        return stored;
+      },
+      updateOne: async ({ eventId }, update) => Object.assign(storedEvents.get(eventId), update.$set)
+    };
+    const event = webhookEvent({ id: `evt_${type}`, type });
+    const result = await processStripeWebhook(Buffer.from('{}'), 'test-signature', {
+      stripeClient: fakeStripeClient(event),
+      webhookSecret: 'whsec_api_tests_secret',
+      orderModel,
+      eventModel
+    });
+    assert.deepEqual(result, { received: true, status: expectedStatus });
+    assert.equal(order.status, expectedStatus);
+  }
+});
+
+test('webhook endpoint keeps the raw body for Stripe signature verification', async () => {
+  const response = await sendJson('/api/payments/webhook', { test: true }, {
+    headers: { 'stripe-signature': 'invalid-signature' }
+  });
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { message: 'La firma del webhook de Stripe no es válida.' });
+});
+
+test('webhook endpoint accepts a real Stripe test signature and updates the order', async (context) => {
+  const orderId = '507f1f77bcf86cd799439011';
+  const order = { _id: orderId, stripeSessionId: 'cs_test_http_webhook', status: 'pending', currency: 'CLP', totalAmount: 5000 };
+  const eventRecords = new Map();
+  context.mock.method(StripeEvent, 'findOne', async ({ eventId }) => eventRecords.get(eventId) || null);
+  context.mock.method(StripeEvent, 'create', async (record) => {
+    const stored = { ...record };
+    eventRecords.set(record.eventId, stored);
+    return stored;
+  });
+  context.mock.method(StripeEvent, 'updateOne', async ({ eventId }, update) => {
+    Object.assign(eventRecords.get(eventId), update.$set);
+  });
+  context.mock.method(Order, 'findOne', async () => order);
+  context.mock.method(Order, 'updateOne', async (_query, update) => { order.status = update.$set.status; });
+
+  const payload = JSON.stringify(webhookEvent({
+    id: 'evt_real_signature',
+    data: { object: {
+      ...webhookEvent().data.object,
+      id: 'cs_test_http_webhook',
+      amount_total: 5000
+    } }
+  }));
+  const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+  const signature = stripe.webhooks.generateTestHeaderString({
+    payload,
+    secret: process.env.STRIPE_WEBHOOK_SECRET
+  });
+  const response = await send('/api/payments/webhook', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'stripe-signature': signature },
+    body: payload
+  });
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { received: true, status: 'paid' });
+  assert.equal(order.status, 'paid');
 });
