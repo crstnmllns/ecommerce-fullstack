@@ -116,6 +116,9 @@ test('protected product writes return 401 without a token', async () => {
   ]);
 
   assert.deepEqual(responses.map(({ status }) => status), [401, 401, 401]);
+  for (const response of responses) {
+    assert.deepEqual(await response.json(), { message: 'Sin token.' });
+  }
 });
 
 test('authenticated non-admin users receive 403 for product writes', async () => {
@@ -134,7 +137,7 @@ test('authenticated non-admin users receive 403 for product writes', async () =>
 
   assert.deepEqual(responses.map(({ status }) => status), [403, 403, 403]);
   for (const response of responses) {
-    assert.deepEqual(await response.json(), { msg: 'Acceso denegado' });
+    assert.deepEqual(await response.json(), { message: 'Acceso denegado.' });
   }
 });
 
@@ -219,6 +222,59 @@ test('malformed product IDs return 400 instead of reaching Mongoose', async () =
   ]);
 
   assert.deepEqual(responses.map(({ status }) => status), [400, 400, 400]);
+});
+
+test('missing products return a standard 404 for read, update, and delete', async (context) => {
+  context.mock.method(Product, 'findById', async () => null);
+  context.mock.method(Product, 'findByIdAndUpdate', async () => null);
+  context.mock.method(Product, 'findByIdAndDelete', async () => null);
+
+  const productId = '507f1f77bcf86cd799439011';
+  const headers = { Authorization: `Bearer ${adminToken()}` };
+  const responses = await Promise.all([
+    send(`/api/products/${productId}`),
+    sendJson(`/api/products/${productId}`, { price: 120 }, { method: 'PUT', headers }),
+    send(`/api/products/${productId}`, { method: 'DELETE', headers })
+  ]);
+
+  assert.deepEqual(responses.map(({ status }) => status), [404, 404, 404]);
+  for (const response of responses) {
+    assert.deepEqual(await response.json(), { message: 'Producto no encontrado.' });
+  }
+});
+
+test('duplicate database values return 409 without exposing database details', async (context) => {
+  context.mock.method(User.prototype, 'save', async () => {
+    throw Object.assign(new Error('E11000 duplicate key secret-index-value'), { code: 11000 });
+  });
+
+  const response = await sendJson('/api/auth/signup', {
+    name: 'Test User',
+    email: 'test@example.com',
+    password: 'test-password'
+  });
+
+  assert.equal(response.status, 409);
+  assert.deepEqual(await response.json(), { message: 'Ya existe un registro con esos datos.' });
+});
+
+test('unknown routes return a standard 404 and production hides internal errors', async () => {
+  const notFound = await send('/api/unknown');
+  assert.equal(notFound.status, 404);
+  assert.deepEqual(await notFound.json(), { message: 'Ruta no encontrada.' });
+
+  const previousEnvironment = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
+  try {
+    const internalError = await send('/api/products', {
+      headers: { Origin: 'https://untrusted.example' }
+    });
+    assert.equal(internalError.status, 500);
+    assert.deepEqual(await internalError.json(), { message: 'Error interno del servidor.' });
+  } finally {
+    if (previousEnvironment === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousEnvironment;
+  }
 });
 
 test('checkout rejects invalid items and excessive quantities with 400', async () => {

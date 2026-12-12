@@ -1,20 +1,19 @@
 import Stripe from 'stripe';
 import { config } from '../config/config.js';
+import { HttpError } from '../errors/HttpError.js';
 
 let stripe;
 
 const getStripeClient = () => {
   if (!config.stripeSecretKey) {
-    const error = new Error('Los pagos no están configurados en este servidor.');
-    error.status = 503;
-    throw error;
+    throw new HttpError(503, 'Los pagos no están configurados en este servidor.', { expose: true });
   }
 
   stripe ??= new Stripe(config.stripeSecretKey);
   return stripe;
 };
 
-export const createCheckoutSession = async (req, res) => {
+export const createCheckoutSession = async (req, res, next) => {
   try {
     const session = await getStripeClient().checkout.sessions.create({
       payment_method_types: ['card'],
@@ -33,6 +32,6 @@ export const createCheckoutSession = async (req, res) => {
 
     res.json({ sessionId: session.id });
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message });
+    next(err);
   }
 };

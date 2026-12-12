@@ -132,6 +132,8 @@ Las rutas del backend están montadas bajo el prefijo `/api`:
 
 Las rutas de registro, login, escritura de productos y checkout validan los datos con Zod. Los errores de entrada responden `400`; los IDs de producto deben ser ObjectIds de 24 caracteres hexadecimales. Los formularios de producto aceptan nombre, descripción, precio entero positivo en CLP, URL de imagen como texto y stock entero no negativo. Al editar, solo se permiten esos campos. El checkout acepta de 1 a 100 artículos y limita cada cantidad a 100.
 
+Los errores de API usan un JSON con `message` y, para validaciones, una lista `errors` opcional. La API responde `401` sin autenticación, `403` sin permisos, `404` si la ruta o el producto no existe y `409` ante datos duplicados. Los errores internos muestran un mensaje genérico en producción.
+
 La validación del checkout comprueba el formato y los límites del payload, pero aún recibe el precio del navegador. La tarea posterior del roadmap debe calcularlo desde MongoDB.
 
 ## Notas de despliegue

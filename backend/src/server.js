@@ -4,6 +4,7 @@ import authRoutes from './routes/auth.js';
 import productRoutes from './routes/products.js';
 import paymentRoutes from './routes/payments.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { HttpError } from './errors/HttpError.js';
 import { config, validateConfig } from './config/config.js';
 import { connectDB, isDatabaseReady } from './config/db.js';
 import { fileURLToPath } from 'node:url';
@@ -42,6 +43,10 @@ app.get('/health/ready', readinessHandler);
 app.use('/api/auth', authRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/payments', paymentRoutes);
+
+app.use((_req, _res, next) => {
+  next(new HttpError(404, 'Ruta no encontrada.'));
+});
 
 app.use(errorHandler);
 

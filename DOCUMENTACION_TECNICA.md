@@ -247,7 +247,7 @@ Para, por ejemplo, crear un producto:
 7. `productService` crea y guarda un documento Mongoose `Product`.
 8. El controller responde `201` con el documento creado. Si falla, pasa el error al middleware global `errorHandler`.
 
-El handler global (`backend/src/middleware/errorHandler.js`) registra `err.stack` y devuelve `err.status || 500` con un mensaje JSON. Los errores de autenticación se responden directamente con 401 en `isAuth`. El controller de pagos, en cambio, captura errores y devuelve `500` con `err.message`, evitando el handler común.
+Los errores de autenticación, validación, productos y pagos se pasan al middleware global (`backend/src/middleware/errorHandler.js`). Las respuestas de error usan `{ "message": "..." }` y pueden incluir `errors` para errores de validación. El handler normaliza errores de MongoDB: duplicados como `409`, validaciones como `400` y conversiones como `400`; devuelve `404` para rutas o productos inexistentes y `502` para errores del proveedor de pagos. Los errores inesperados responden con un mensaje genérico en producción; sus detalles se registran en el servidor.
 
 Ejemplo real de delegación de errores en `backend/src/controllers/productController.js`:
 
@@ -270,7 +270,7 @@ Las rutas de registro, login, escritura de productos y checkout validan el body 
 
 La promoción de una cuenta se realiza con el comando local `npm run admin:grant -- <email> --confirm-email=<mismo-email>` desde `backend/`. El script solo actualiza una cuenta existente, exige confirmación explícita del email y requiere acceso a `MONGO_URI`; no hay endpoint público para asignar privilegios. Los JWT administrativos conservan su rol hasta expirar, por lo que una revocación también requiere que expire el token ya emitido.
 
-El servicio de producto devuelve directamente el resultado de `findById`/`findByIdAndUpdate`; los controllers no convierten un resultado `null` en 404. Un ID válido sin documento puede producir una respuesta `200` con `null`, mientras que un ID mal formado puede generar un error Mongoose que termina como 500. Un manejo más preciso debería distinguir “no encontrado” de “error interno”.
+El servicio de producto convierte resultados inexistentes de `findById`, `findByIdAndUpdate` y `findByIdAndDelete` en un error `404 Producto no encontrado`. Los IDs con formato inválido se rechazan con `400` en la validación de ruta antes de llegar a Mongoose. Las rutas desconocidas también reciben `404` con el formato JSON común.
 
 ---
 
@@ -413,7 +413,7 @@ Esta sección describe lo encontrado en el código y recomendaciones defensivas;
 3. **Pago sin confirmación persistente:** no hay webhook firmado, estado de orden ni idempotencia. Una URL `/success` solo demuestra que el navegador llegó a esa ruta, no que Stripe confirmó el pago.
 4. **Validación de entrada incompleta:** faltan reglas de longitud/formato, rangos de precio/cantidad, validación de IDs y sanitización/normalización consistente. El endpoint de registro tampoco valida políticas de contraseña.
 5. **Token en `localStorage`:** persiste tras recarga y queda accesible al JavaScript de la página. Una vulnerabilidad XSS podría exponerlo. Evaluar cookie `HttpOnly`, `Secure`, `SameSite` y protecciones CSRF según el modelo de sesión.
-6. **Errores demasiado reveladores/inconsistentes:** `errorHandler` devuelve `err.message`; el controller Stripe también expone `err.message`. En producción conviene responder mensajes genéricos y registrar detalles solo en logs protegidos.
+6. **Logs del servidor sin estructura:** las respuestas de errores internos son genéricas en producción, pero los errores `5xx` todavía se registran con `console.error`. Al incorporar logging estructurado, se debe mantener la redacción de secretos y datos personales.
 7. **CORS y URLs de retorno:** CORS no reemplaza autorización ni protección contra llamadas no navegador. El endpoint de pago usa el header `Origin` para formar `success_url`/`cancel_url`; conviene usar dominios permitidos/configurados, no confiar en un valor entrante.
 8. **Controles operativos no visibles:** no se observan rate limiting, Helmet/CSP, logging estructurado, límites explícitos de JSON, protección anti-abuso de login o políticas de rotación de secretos.
 9. **Configuración obligatoria sin validación temprana:** no hay comprobación central que detenga el arranque con un mensaje claro cuando faltan secretos o URI. Stripe se instancia con `config.stripeSecretKey`.
@@ -681,7 +681,7 @@ Las respuestas siguientes están redactadas para defender lo que efectivamente e
 **Respuesta:** Express procesa CORS y JSON, despacha al router `/api/products`, ejecuta `isAuth` si el método modifica datos, invoca el controller, luego el service y finalmente Mongoose. El controller responde JSON; los errores de productos se pasan con `next` al handler común. El ejemplo concreto está en `backend/src/routes/products.js`, `backend/src/controllers/productController.js` y `backend/src/services/productService.js`.
 
 **10. ¿Cómo se manejan los errores?**  
-**Respuesta:** Los controllers de autenticación y productos envían errores a `errorHandler`, que registra stack y responde con `err.status || 500`. El middleware de autenticación responde 401 directamente. El controller de Stripe tiene su propio `catch` y responde 500 con el mensaje del error, así que la estrategia no es uniforme.
+**Respuesta:** Los controllers, middlewares y errores de validación entregan los errores al middleware común mediante `next`. Las respuestas mantienen el formato `{ "message": "..." }`, con `errors` opcional para detalles de validación. El handler devuelve `404` para rutas y productos inexistentes, `409` para claves duplicadas, y no expone el mensaje de errores internos en producción.
 
 **11. ¿Cómo se implementa el CRUD del catálogo?**  
 **Respuesta:** `productService` utiliza `save`, `find`, `findById`, `findByIdAndUpdate` y `findByIdAndDelete`. Los endpoints de lectura son públicos; escritura requiere token de administrador. No hay filtros, paginación ni límites de campos.
