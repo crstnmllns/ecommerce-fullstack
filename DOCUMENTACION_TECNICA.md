@@ -31,7 +31,7 @@ El repositorio implementa una tienda web de demostración con una arquitectura c
 
 El proyecto reúne en una aplicación los flujos básicos de una tienda en línea: catálogo, autenticación, operaciones de mantenimiento de productos y redirección a una pasarela de pago. Es útil como ejercicio/prototipo Full Stack para mostrar la integración de React con una API Node.js, persistencia documental y un proveedor externo de pagos.
 
-El código no implementa un ciclo de comercio completo de producción: no persiste pedidos, no registra el resultado del pago, no actualiza existencias y no incluye panel administrativo con autorización de roles. Por ello, las páginas de éxito/cancelación son pantallas informativas, no una confirmación de estado transaccional.
+El código no implementa un ciclo de comercio completo de producción: persiste pedidos pendientes, pero todavía no registra el resultado verificado del pago ni actualiza existencias. El backend tiene autorización de roles para escritura del catálogo, pero no incluye un panel administrativo completo. Por ello, las páginas de éxito/cancelación siguen siendo pantallas informativas, no una confirmación de estado transaccional.
 
 ### Capacidades observadas
 
@@ -222,7 +222,7 @@ Todas las rutas API llevan prefijo `/api` por el montaje en `backend/src/server.
 | POST | `/api/products` | `isAuth` | Crear producto. |
 | PUT | `/api/products/:id` | `isAuth` | Actualizar producto. |
 | DELETE | `/api/products/:id` | `isAuth` | Eliminar producto. |
-| POST | `/api/payments/create-checkout-session` | — | Recibir `items: [{ productId, quantity }]`, consultar el catálogo y crear una sesión Stripe con los datos vigentes. |
+| POST | `/api/payments/create-checkout-session` | — | Recibir `items: [{ productId, quantity }]`, consultar el catálogo, persistir un pedido pendiente y crear una sesión Stripe asociada. |
 
 Definiciones en `backend/src/routes/auth.js`, `backend/src/routes/products.js` y `backend/src/routes/payments.js`.
 
@@ -232,7 +232,8 @@ Definiciones en `backend/src/routes/auth.js`, `backend/src/routes/products.js` y
 - `backend/src/services/authService.js` crea usuarios, verifica el hash, genera JWT y omite la contraseña en el objeto del usuario de respuesta.
 - Los controladores de productos (`backend/src/controllers/productController.js`) adaptan parámetros/JSON a los servicios.
 - `backend/src/services/productService.js` usa Mongoose para `save`, `find`, `findById`, `findByIdAndUpdate` y `findByIdAndDelete`.
-- `backend/src/controllers/paymentController.js` integra Stripe directamente: construye `line_items`, usa moneda `CLP` y devuelve el `sessionId`.
+- `backend/src/controllers/paymentController.js` solicita al servicio de checkout el pedido y la sesión Stripe; devuelve `sessionId` y `orderId`.
+- `backend/src/services/checkoutService.js` consulta precios/stock, guarda el pedido pendiente y crea la sesión Stripe con `orderId` en `metadata` y `client_reference_id`.
 
 ### Recorrido de petición
 
@@ -285,13 +286,14 @@ La persistencia es MongoDB, conectada mediante Mongoose. `backend/src/config/db.
 | Modelo/colección Mongoose | Campos | Reglas observadas |
 |---|---|---|
 | `User` / `users` | `name`, `email`, `password`, `role`, timestamps | `name`, `email`, `password` requeridos; `email` único; `role` predeterminado a `user`; contraseña se hashea en hook `pre('save')`. |
-| `Product` / `products` | `name`, `description`, `price`, `imageURL`, `stock`, timestamps | `name` y `price` requeridos; `stock` predeterminado a 0. La API valida precio entero positivo y stock entero no negativo con Zod; el checkout comprueba disponibilidad, pero el modelo no define límites mínimos/máximos ni reserva stock. |
+| `Product` / `products` | `name`, `description`, `price`, `imageURL`, `stock`, timestamps | `name` y `price` requeridos; `stock` predeterminado a 0. La API valida precio entero positivo y stock entero no negativo con Zod; el checkout comprueba disponibilidad, pero no reserva stock. |
+| `Order` / `orders` | `userId`, `stripeSessionId`, `items`, `totalAmount`, `currency`, `status`, timestamps | `userId` es opcional para conservar checkout de invitado. Los artículos guardan copia de ID, nombre, precio unitario, cantidad y subtotal. Estados admitidos: `pending`, `paid`, `failed`, `expired`; por ahora el checkout crea `pending` y lo enlaza a Stripe. |
 
-Los esquemas se encuentran en `backend/src/models/User.js` y `backend/src/models/Product.js`. Ambos habilitan `timestamps`, agregando marcas de creación y actualización.
+Los esquemas se encuentran en `backend/src/models/User.js`, `backend/src/models/Product.js` y `backend/src/models/Order.js`. Habilitan `timestamps`, agregando marcas de creación y actualización.
 
 ### Relaciones y consultas
 
-No hay referencias `ObjectId`, `populate` ni relaciones declaradas entre usuarios y productos. Tampoco existe modelo de orden/compra, por lo que no hay relación persistida entre comprador, productos, pago e inventario.
+`Order.items.productId` referencia productos, `Order.userId` puede referenciar un usuario y `stripeSessionId` asocia la orden con Stripe. Los pedidos guardan una instantánea de los datos facturados para que cambios futuros del catálogo no alteren el importe histórico. No hay aún endpoint para consultarlos ni webhook que confirme su estado; tampoco se reserva inventario.
 
 Operaciones CRUD de producto:
 
@@ -601,7 +603,7 @@ Prioridad sugerida: **P0** bloquea seguridad/integridad de una operación; **P1*
 | Prioridad | Mejora | Motivo / enfoque |
 |---|---|---|
 | P0 (completado) | Calcular precio en servidor | El checkout acepta IDs y cantidades, carga productos desde MongoDB, valida disponibilidad y construye los `line_items` con precios del catálogo. Falta reservar o descontar stock de forma atómica al avanzar el flujo de pago. |
-| P0 | Confirmar pago y persistir pedidos | Crear entidad `Order`, asociar usuario/artículos/precio/estado y procesar webhooks de Stripe con verificación de firma, idempotencia y transición de estado. No tratar `/success` como evidencia de pago. |
+| P0 (parcialmente completado) | Confirmar pago y persistir pedidos | El checkout crea un `Order` pendiente con artículos/importe y lo asocia a Stripe. Sigue pendiente el webhook firmado e idempotente para confirmar el pago y transicionar el estado. No tratar `/success` como evidencia de pago. |
 | P0 | Autorizar administración por rol | Implementado: middleware `isAdmin` protege escrituras; el registro público asigna `user`; un script local promueve cuentas existentes. Los tokens mantienen el rol hasta su expiración. |
 | P1 | Validación de servidor | Incorporar esquemas para registro, login, productos y checkout; validar IDs, números finitos/rangos, cantidades positivas, email normalizado y políticas de contraseña. |
 | P1 | Manejo uniforme de errores | Pasar errores Stripe al middleware, filtrar mensajes sensibles en producción y estandarizar respuestas con códigos de error rastreables. |
@@ -657,7 +659,7 @@ Las respuestas siguientes están redactadas para defender lo que efectivamente e
 **Respuesta:** En dos aplicaciones npm. El frontend es una SPA de React/Vite y el backend una API Express/Node. El backend expone rutas JSON, usa servicios/modelos Mongoose para MongoDB y llama a Stripe para crear sesiones. La composición del servidor está en `backend/src/server.js`; la entrada React y sus rutas están en `frontend/src/main.jsx` y `frontend/src/App.jsx`.
 
 **2. ¿Qué patrón arquitectónico se utiliza en el servidor?**  
-**Respuesta:** Hay separación por responsabilidades: routers asocian paths, controllers procesan HTTP, services ejecutan operaciones y models representan documentos. No es una arquitectura de capas totalmente uniforme: el controller de pagos integra Stripe directamente y no hay capa de órdenes.
+**Respuesta:** Hay separación por responsabilidades: routers asocian paths, controllers procesan HTTP, services ejecutan operaciones y models representan documentos. El pago utiliza `checkoutService` para consultar el catálogo, persistir pedidos y crear sesiones Stripe.
 
 **3. ¿Cómo se comunican frontend y backend?**  
 **Respuesta:** El frontend usa Axios y rutas relativas a `VITE_API_URL`; el backend monta los routers bajo `/api`. En desarrollo Vite tiene un proxy `/api` a `http://localhost:5000`. La base URL del cliente debe incluir `/api`; no se configura un valor por defecto en `frontend/src/services/api.js`.
@@ -699,7 +701,7 @@ Las respuestas siguientes están redactadas para defender lo que efectivamente e
 **Respuesta:** MongoDB se conecta a través de Mongoose en `backend/src/config/db.js`, usando `MONGO_URI`. Mongoose modela usuarios y productos con esquemas en `backend/src/models/User.js` y `backend/src/models/Product.js`.
 
 **14. ¿Qué relaciones existen entre usuario, producto y compra?**  
-**Respuesta:** No hay relaciones declaradas entre usuario y producto, ni modelo de pedido/compra. Los documentos `User` y `Product` son independientes. Por tanto, no es posible consultar historial de pedidos desde la implementación actual.
+**Respuesta:** El modelo `Order` guarda referencias opcionales a usuario y a cada producto, además de una copia de los nombres e importes y el ID de sesión Stripe. El checkout público permite pedidos de invitado, por lo que `userId` puede ser nulo. Aún no existe una API de historial/consulta de pedidos.
 
 **15. ¿Qué validaciones de persistencia destacan?**  
 **Respuesta:** Mongoose requiere nombre, email y contraseña para usuarios; el servicio normaliza el email y el índice lo declara único. La API valida productos con nombre requerido, precio entero positivo y stock entero no negativo; las actualizaciones ejecutan los validadores de Mongoose. Los dos modelos incluyen timestamps.
@@ -713,10 +715,10 @@ Las respuestas siguientes están redactadas para defender lo que efectivamente e
 **Respuesta:** `authService.loginService` firma `id` y `role` con `JWT_SECRET` y expiración de dos horas. El token se manda como Bearer. La verificación usa `process.env.JWT_SECRET` en el middleware; es importante mantener ambas referencias sincronizadas con la misma configuración.
 
 **18. ¿El flujo de pago confirma realmente la compra?**  
-**Respuesta:** No. El backend crea una sesión de Stripe y el cliente redirige. Las rutas `/success` y `/cancel` solo muestran pantallas. No hay webhook, persistencia de pedido ni consulta de estado que demuestre que el pago se completó.
+**Respuesta:** No. El backend crea un pedido `pending` y una sesión Stripe enlazada; el cliente redirige. Las rutas `/success` y `/cancel` solo muestran pantallas. Aún falta el webhook firmado que confirme el pago y la consulta segura del estado.
 
 **19. ¿Cómo evitaría que un cliente manipule el precio?**  
-**Respuesta:** El contrato ya envía identificador de producto y cantidad. El servicio recupera nombre y precio vigentes desde MongoDB y comprueba disponibilidad antes de crear la sesión Stripe. La reserva/descuento atómico, persistencia de la orden y confirmación mediante webhook firmado e idempotente siguen pendientes.
+**Respuesta:** El contrato envía identificador de producto y cantidad. El servicio recupera nombre y precio vigentes desde MongoDB y comprueba disponibilidad; persiste una copia de esos importes y construye la sesión Stripe con los mismos datos. La reserva/descuento atómico y confirmación mediante webhook firmado e idempotente siguen pendientes.
 
 **20. ¿Qué información nunca debe ir en el frontend?**  
 **Respuesta:** `STRIPE_SECRET_KEY`, `JWT_SECRET` y credenciales de MongoDB. Las variables `VITE_*` se publican en el bundle del navegador, por lo que solo deben contener valores públicos, como la clave publicable Stripe y una URL de API.
@@ -724,16 +726,16 @@ Las respuestas siguientes están redactadas para defender lo que efectivamente e
 ### Decisiones y evolución
 
 **21. ¿Qué mejoras priorizaría antes de producción?**  
-**Respuesta:** La autorización de rol, la base de pruebas API, la validación de entradas, el manejo uniforme de errores y el cálculo del precio desde MongoDB ya están implementados. Antes de producción priorizaría reserva de inventario, persistencia de órdenes y verificación de pagos; después agregaría rate limiting, hardening de cabeceras y revocación inmediata de permisos admin.
+**Respuesta:** La autorización de rol, la base de pruebas API, la validación de entradas, el manejo uniforme de errores, el cálculo del precio desde MongoDB y el guardado del pedido pendiente ya están implementados. Antes de producción priorizaría reserva de inventario y verificación de pagos; después agregaría rate limiting, hardening de cabeceras y revocación inmediata de permisos admin.
 
 **22. ¿Qué ventaja y desventaja tiene el carrito en Context?**  
 **Respuesta:** Context ofrece una implementación sencilla para compartir el mismo carrito entre catálogo, detalle y checkout, sin una dependencia adicional. La desventaja es que el estado solo vive en memoria, no coordina dispositivos ni se valida en servidor. En un desarrollo mayor evaluaría persistencia backend o un estado persistido, sin dejar que eso sustituya la validación al pagar.
 
 **23. ¿Por qué usar Stripe Checkout en vez de manejar tarjetas directamente?**  
-**Respuesta:** Checkout permite delegar la interfaz de pago al proveedor y el frontend solo usa `sessionId` para redirigir. En este proyecto la integración es básica: antes de producción agregaría verificación del importe, webhooks y persistencia de la orden. El repositorio no muestra procesamiento directo de datos de tarjeta.
+**Respuesta:** Checkout permite delegar la interfaz de pago al proveedor y el frontend solo usa `sessionId` para redirigir. En este proyecto la integración guarda el pedido pendiente y lo asocia con la sesión; aún falta verificación del importe mediante webhook firmado e idempotente. El repositorio no muestra procesamiento directo de datos de tarjeta.
 
 **24. ¿Qué mostraría para evidenciar que entiende las limitaciones?**  
-**Respuesta:** Distinguiría claramente lo que hace el prototipo de lo que falta: catálogo, CRUD protegido por rol, autenticación básica y creación de sesión sí están en código; inventario transaccional, pedido persistido y confirmación de pago no. También explicaría que `frontend/src/pages/Success.jsx` no equivale a una confirmación de Stripe y que los controles visuales del frontend nunca deben reemplazar permisos en el backend.
+**Respuesta:** Distinguiría claramente lo que hace el prototipo de lo que falta: catálogo, CRUD protegido por rol, autenticación básica, pedido pendiente persistido y creación de sesión sí están en código; inventario transaccional y confirmación de pago no. También explicaría que `frontend/src/pages/Success.jsx` no equivale a una confirmación de Stripe y que los controles visuales del frontend nunca deben reemplazar permisos en el backend.
 
 ---
 

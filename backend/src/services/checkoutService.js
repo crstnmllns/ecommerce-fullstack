@@ -1,5 +1,6 @@
 import Stripe from 'stripe';
 import Product from '../models/Product.js';
+import Order from '../models/Order.js';
 import { config } from '../config/config.js';
 import { MAX_CHECKOUT_QUANTITY } from '../config/checkoutLimits.js';
 import { HttpError } from '../errors/HttpError.js';
@@ -32,7 +33,7 @@ const aggregateItems = (items) => {
   return quantities;
 };
 
-const buildLineItems = async (items) => {
+const buildCheckoutItems = async (items) => {
   const quantities = aggregateItems(items);
   const productIds = [...quantities.keys()];
   const products = await Product.find({ _id: { $in: productIds } });
@@ -42,7 +43,7 @@ const buildLineItems = async (items) => {
     throw new HttpError(404, 'Uno o más productos no están disponibles.');
   }
 
-  return productIds.map((productId) => {
+  const orderItems = productIds.map((productId) => {
     const product = productsById.get(productId);
     const quantity = quantities.get(productId);
     const stock = product.stock ?? 0;
@@ -55,29 +56,74 @@ const buildLineItems = async (items) => {
       throw new HttpError(409, 'Stock insuficiente para uno o más productos.');
     }
 
+    const subtotal = product.price * quantity;
+    if (!Number.isSafeInteger(subtotal) || subtotal <= 0) {
+      throw new HttpError(409, 'El total de uno o más productos no es válido.');
+    }
+
     return {
-      price_data: {
-        currency: 'CLP',
-        product_data: { name: product.name },
-        unit_amount: product.price
-      },
-      quantity
+      productId: product._id,
+      name: product.name,
+      unitPrice: product.price,
+      quantity,
+      subtotal
     };
   });
+
+  const totalAmount = orderItems.reduce((total, item) => total + item.subtotal, 0);
+  if (!Number.isSafeInteger(totalAmount) || totalAmount <= 0) {
+    throw new HttpError(409, 'El total de la compra no es válido.');
+  }
+
+  return {
+    orderItems,
+    totalAmount,
+    lineItems: orderItems.map((item) => ({
+      price_data: {
+        currency: 'CLP',
+        product_data: { name: item.name },
+        unit_amount: item.unitPrice
+      },
+      quantity: item.quantity
+    }))
+  };
 };
 
 export const createCheckoutSession = async (
   items,
   { successUrl, cancelUrl, stripeClient } = {}
 ) => {
-  const lineItems = await buildLineItems(items);
+  const { orderItems, totalAmount, lineItems } = await buildCheckoutItems(items);
   const client = stripeClient || getStripeClient();
+  const order = new Order({ items: orderItems, totalAmount, currency: 'CLP', status: 'pending' });
+  await order.save();
 
-  return client.checkout.sessions.create({
-    payment_method_types: ['card'],
-    mode: 'payment',
-    line_items: lineItems,
-    success_url: successUrl,
-    cancel_url: cancelUrl
-  });
+  let session;
+  try {
+    session = await client.checkout.sessions.create({
+      payment_method_types: ['card'],
+      mode: 'payment',
+      line_items: lineItems,
+      success_url: successUrl,
+      cancel_url: cancelUrl,
+      client_reference_id: order._id.toString(),
+      metadata: { orderId: order._id.toString() }
+    });
+
+    order.stripeSessionId = session.id;
+    await order.save();
+    return { session, orderId: order._id.toString() };
+  } catch (error) {
+    if (session?.id) {
+      try {
+        await client.checkout.sessions.expire(session.id);
+      } catch {
+        // Keep the original persistence/Stripe error; reconciliation belongs to payment operations.
+      }
+    }
+
+    order.status = 'failed';
+    await order.save().catch(() => {});
+    throw error;
+  }
 };

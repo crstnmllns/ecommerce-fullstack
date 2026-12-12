@@ -1,0 +1,26 @@
+import mongoose from 'mongoose';
+
+const OrderItemSchema = new mongoose.Schema({
+  productId: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', required: true },
+  name: { type: String, required: true, trim: true },
+  unitPrice: { type: Number, required: true, min: 1 },
+  quantity: { type: Number, required: true, min: 1 },
+  subtotal: { type: Number, required: true, min: 1 }
+}, { _id: false });
+
+const OrderSchema = new mongoose.Schema({
+  // Checkout is currently public, so userId remains optional for guest orders.
+  userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  stripeSessionId: { type: String, unique: true, sparse: true, trim: true },
+  items: { type: [OrderItemSchema], required: true, validate: (items) => items.length > 0 },
+  totalAmount: { type: Number, required: true, min: 1 },
+  currency: { type: String, required: true, enum: ['CLP'], default: 'CLP' },
+  status: {
+    type: String,
+    required: true,
+    enum: ['pending', 'paid', 'failed', 'expired'],
+    default: 'pending'
+  }
+}, { timestamps: true });
+
+export default mongoose.model('Order', OrderSchema);

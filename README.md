@@ -2,7 +2,7 @@
 
 Aplicación web de comercio electrónico construida con React y Node.js. Incluye un catálogo de productos, registro e inicio de sesión, carrito en el navegador y creación de una sesión de pago con Stripe Checkout. El backend ofrece una API REST y guarda usuarios y productos en MongoDB.
 
-> El proyecto cubre flujos básicos de demostración. No implementa persistencia de pedidos, confirmación de pagos mediante webhook ni actualización de inventario.
+> El proyecto cubre flujos básicos de demostración. Persiste pedidos pendientes vinculados a sesiones Stripe, pero aún no confirma pagos mediante webhook ni actualiza inventario.
 
 ## Tecnologías
 
@@ -129,6 +129,8 @@ Las rutas del backend están montadas bajo el prefijo `/api`:
 | `PUT` | `/api/products/:id` | Actualizar un producto; requiere token de administrador. |
 | `DELETE` | `/api/products/:id` | Eliminar un producto; requiere token de administrador. |
 | `POST` | `/api/payments/create-checkout-session` | Crear una sesión de Stripe Checkout. |
+
+Una respuesta de checkout incluye `sessionId` y `orderId`. El pedido se guarda inicialmente como `pending`, con una copia de los productos, cantidades, precios y total del catálogo; Stripe recibe el `orderId` en `metadata` para que el webhook pueda asociarlo. Actualmente el checkout admite invitados. Todavía no hay endpoint de consulta de pedidos ni confirmación de pago; el estado `paid` se completará mediante la tarea de webhook.
 
 El checkout recibe un cuerpo con IDs de producto y cantidades, por ejemplo: `{"items":[{"productId":"<ObjectId>","quantity":2}]}`. El servidor consulta nombre, precio y stock en MongoDB; no se deben enviar precio ni nombre como fuente de cobro.
 

@@ -2,12 +2,12 @@ import { createCheckoutSession as createSession } from '../services/checkoutServ
 
 export const createCheckoutSession = async (req, res, next) => {
   try {
-    const session = await createSession(req.body.items, {
+    const { session, orderId } = await createSession(req.body.items, {
       successUrl: `${req.headers.origin}/success`,
       cancelUrl: `${req.headers.origin}/cancel`
     });
 
-    res.json({ sessionId: session.id });
+    res.json({ sessionId: session.id, orderId });
   } catch (err) {
     next(err);
   }

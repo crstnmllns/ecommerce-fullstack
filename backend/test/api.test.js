@@ -4,10 +4,11 @@ import jwt from 'jsonwebtoken';
 
 process.env.JWT_SECRET = 'api-tests-only-secret';
 
-const [{ app }, { default: User }, { default: Product }, { createCheckoutSession }] = await Promise.all([
+const [{ app }, { default: User }, { default: Product }, { default: Order }, { createCheckoutSession }] = await Promise.all([
   import('../src/server.js'),
   import('../src/models/User.js'),
   import('../src/models/Product.js'),
+  import('../src/models/Order.js'),
   import('../src/services/checkoutService.js')
 ]);
 
@@ -311,6 +312,11 @@ test('checkout builds Stripe line items from current MongoDB product data', asyn
     assert.deepEqual(filter, { _id: { $in: [productId] } });
     return [product];
   });
+  const savedOrders = [];
+  context.mock.method(Order.prototype, 'save', async function saveOrder() {
+    savedOrders.push(this.toObject());
+    return this;
+  });
 
   let stripeRequest;
   const stripeClient = {
@@ -324,7 +330,7 @@ test('checkout builds Stripe line items from current MongoDB product data', asyn
     }
   };
 
-  const session = await createCheckoutSession([
+  const result = await createCheckoutSession([
     { productId, name: 'Nombre alterado', price: 1, quantity: 2 }
   ], {
     successUrl: 'http://localhost:5173/success',
@@ -332,7 +338,8 @@ test('checkout builds Stripe line items from current MongoDB product data', asyn
     stripeClient
   });
 
-  assert.equal(session.id, 'cs_test_catalog_price');
+  assert.equal(result.session.id, 'cs_test_catalog_price');
+  assert.ok(result.orderId);
   assert.deepEqual(stripeRequest.line_items, [{
     price_data: {
       currency: 'CLP',
@@ -343,6 +350,32 @@ test('checkout builds Stripe line items from current MongoDB product data', asyn
   }]);
   assert.equal(stripeRequest.success_url, 'http://localhost:5173/success');
   assert.equal(stripeRequest.cancel_url, 'http://localhost:5173/cancel');
+  assert.equal(stripeRequest.client_reference_id, result.orderId);
+  assert.deepEqual(stripeRequest.metadata, { orderId: result.orderId });
+  assert.equal(savedOrders.length, 2);
+  assert.deepEqual(savedOrders[0].items.map(({ name, unitPrice, quantity, subtotal }) => ({
+    name, unitPrice, quantity, subtotal
+  })), [{ name: 'Nombre oficial', unitPrice: 12990, quantity: 2, subtotal: 25980 }]);
+  assert.equal(savedOrders[0].totalAmount, 25980);
+  assert.equal(savedOrders[0].status, 'pending');
+  assert.equal(savedOrders[1].stripeSessionId, 'cs_test_catalog_price');
+});
+
+test('checkout saves a failed order when Stripe session creation fails', async (context) => {
+  const productId = '507f1f77bcf86cd799439011';
+  context.mock.method(Product, 'find', async () => [{
+    _id: productId, name: 'Producto', price: 1200, stock: 2
+  }]);
+  const savedStatuses = [];
+  context.mock.method(Order.prototype, 'save', async function saveOrder() {
+    savedStatuses.push(this.status);
+    return this;
+  });
+
+  await assert.rejects(createCheckoutSession([{ productId, quantity: 1 }], {
+    stripeClient: { checkout: { sessions: { create: async () => { throw new Error('Stripe unavailable'); } } } }
+  }), /Stripe unavailable/);
+  assert.deepEqual(savedStatuses, ['pending', 'failed']);
 });
 
 test('missing products and insufficient stock never create a Stripe session', async (context) => {
