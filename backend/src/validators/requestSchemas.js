@@ -1,7 +1,9 @@
 import { z } from 'zod';
+import { MAX_CHECKOUT_ITEMS, MAX_CHECKOUT_QUANTITY } from '../config/checkoutLimits.js';
 
 const emailSchema = z.string().trim().toLowerCase().pipe(z.email());
 const passwordSchema = z.string().min(1).max(72);
+const objectIdSchema = z.string().regex(/^[a-f\d]{24}$/i, 'El ID debe ser un ObjectId válido.');
 
 export const signupSchema = z.object({
   name: z.string().trim().min(1).max(100),
@@ -41,16 +43,12 @@ export const updateProductSchema = z.strictObject({
 });
 
 export const productIdSchema = z.strictObject({
-  id: z.string().regex(/^[a-f\d]{24}$/i, 'El ID debe ser un ObjectId válido.')
+  id: objectIdSchema
 });
-
-const MAX_CHECKOUT_ITEMS = 100;
-const MAX_CHECKOUT_QUANTITY = 100;
 
 export const checkoutSchema = z.strictObject({
   items: z.array(z.strictObject({
-    name: z.string().trim().min(1).max(120),
-    price: z.number().int().positive(),
+    productId: objectIdSchema,
     quantity: z.number().int().min(1).max(MAX_CHECKOUT_QUANTITY)
   })).min(1).max(MAX_CHECKOUT_ITEMS)
 });

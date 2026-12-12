@@ -4,10 +4,11 @@ import jwt from 'jsonwebtoken';
 
 process.env.JWT_SECRET = 'api-tests-only-secret';
 
-const [{ app }, { default: User }, { default: Product }] = await Promise.all([
+const [{ app }, { default: User }, { default: Product }, { createCheckoutSession }] = await Promise.all([
   import('../src/server.js'),
   import('../src/models/User.js'),
-  import('../src/models/Product.js')
+  import('../src/models/Product.js'),
+  import('../src/services/checkoutService.js')
 ]);
 
 let server;
@@ -277,12 +278,133 @@ test('unknown routes return a standard 404 and production hides internal errors'
   }
 });
 
-test('checkout rejects invalid items and excessive quantities with 400', async () => {
-  const invalidItems = await sendJson('/api/payments/create-checkout-session', { items: [] });
-  const excessiveQuantity = await sendJson('/api/payments/create-checkout-session', {
-    items: [{ name: 'Test product', price: 100, quantity: 101 }]
+test('checkout accepts only product IDs and valid quantities', async () => {
+  const productId = '507f1f77bcf86cd799439011';
+  const responses = await Promise.all([
+    sendJson('/api/payments/create-checkout-session', { items: [] }),
+    sendJson('/api/payments/create-checkout-session', {
+      items: [{ productId: 'not-an-object-id', quantity: 1 }]
+    }),
+    sendJson('/api/payments/create-checkout-session', {
+      items: [{ productId, quantity: 0 }]
+    }),
+    sendJson('/api/payments/create-checkout-session', {
+      items: [{ productId, quantity: 101 }]
+    }),
+    sendJson('/api/payments/create-checkout-session', {
+      items: [{ productId, name: 'Tampered name', price: 1, quantity: 1 }]
+    })
+  ]);
+
+  assert.deepEqual(responses.map(({ status }) => status), [400, 400, 400, 400, 400]);
+});
+
+test('checkout builds Stripe line items from current MongoDB product data', async (context) => {
+  const productId = '507f1f77bcf86cd799439011';
+  const product = {
+    _id: productId,
+    name: 'Nombre oficial',
+    price: 12990,
+    stock: 4
+  };
+  context.mock.method(Product, 'find', async (filter) => {
+    assert.deepEqual(filter, { _id: { $in: [productId] } });
+    return [product];
   });
 
-  assert.equal(invalidItems.status, 400);
-  assert.equal(excessiveQuantity.status, 400);
+  let stripeRequest;
+  const stripeClient = {
+    checkout: {
+      sessions: {
+        create: async (request) => {
+          stripeRequest = request;
+          return { id: 'cs_test_catalog_price' };
+        }
+      }
+    }
+  };
+
+  const session = await createCheckoutSession([
+    { productId, name: 'Nombre alterado', price: 1, quantity: 2 }
+  ], {
+    successUrl: 'http://localhost:5173/success',
+    cancelUrl: 'http://localhost:5173/cancel',
+    stripeClient
+  });
+
+  assert.equal(session.id, 'cs_test_catalog_price');
+  assert.deepEqual(stripeRequest.line_items, [{
+    price_data: {
+      currency: 'CLP',
+      product_data: { name: 'Nombre oficial' },
+      unit_amount: 12990
+    },
+    quantity: 2
+  }]);
+  assert.equal(stripeRequest.success_url, 'http://localhost:5173/success');
+  assert.equal(stripeRequest.cancel_url, 'http://localhost:5173/cancel');
+});
+
+test('missing products and insufficient stock never create a Stripe session', async (context) => {
+  const productId = '507f1f77bcf86cd799439011';
+  let stripeCalls = 0;
+  const stripeClient = {
+    checkout: {
+      sessions: {
+        create: async () => {
+          stripeCalls += 1;
+          return { id: 'unexpected-session' };
+        }
+      }
+    }
+  };
+
+  let products = [];
+  context.mock.method(Product, 'find', async () => products);
+  await assert.rejects(
+    createCheckoutSession([{ productId, quantity: 1 }], { stripeClient }),
+    { status: 404 }
+  );
+
+  products = [{
+    _id: productId,
+    name: 'Producto con poco stock',
+    price: 1000,
+    stock: 1
+  }];
+  await assert.rejects(
+    createCheckoutSession([{ productId, quantity: 2 }], { stripeClient }),
+    { status: 409 }
+  );
+
+  assert.equal(stripeCalls, 0);
+});
+
+test('duplicate checkout lines are combined before checking stock', async (context) => {
+  const productId = '507f1f77bcf86cd799439011';
+  let stripeCalls = 0;
+  context.mock.method(Product, 'find', async () => [{
+    _id: productId,
+    name: 'Producto',
+    price: 1000,
+    stock: 3
+  }]);
+
+  await assert.rejects(createCheckoutSession([
+    { productId, quantity: 2 },
+    { productId, quantity: 2 }
+  ], {
+    stripeClient: {
+      checkout: {
+        sessions: {
+          create: async () => {
+            stripeCalls += 1;
+            return { id: 'unexpected-session' };
+          }
+        }
+      }
+    }
+  }), { status: 409 });
+
+  assert.equal(stripeCalls, 0);
 });

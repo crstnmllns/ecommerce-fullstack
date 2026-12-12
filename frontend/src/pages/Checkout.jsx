@@ -12,8 +12,7 @@ export default function Checkout() {
     const stripe = await stripePromise;
     const { data } = await api.post('/payments/create-checkout-session', {
       items: items.map(item => ({
-        name: item.name,
-        price: item.price,
+        productId: item._id,
         quantity: item.qty || 1
       }))
     });

@@ -130,11 +130,13 @@ Las rutas del backend están montadas bajo el prefijo `/api`:
 | `DELETE` | `/api/products/:id` | Eliminar un producto; requiere token de administrador. |
 | `POST` | `/api/payments/create-checkout-session` | Crear una sesión de Stripe Checkout. |
 
-Las rutas de registro, login, escritura de productos y checkout validan los datos con Zod. Los errores de entrada responden `400`; los IDs de producto deben ser ObjectIds de 24 caracteres hexadecimales. Los formularios de producto aceptan nombre, descripción, precio entero positivo en CLP, URL de imagen como texto y stock entero no negativo. Al editar, solo se permiten esos campos. El checkout acepta de 1 a 100 artículos y limita cada cantidad a 100.
+El checkout recibe un cuerpo con IDs de producto y cantidades, por ejemplo: `{"items":[{"productId":"<ObjectId>","quantity":2}]}`. El servidor consulta nombre, precio y stock en MongoDB; no se deben enviar precio ni nombre como fuente de cobro.
+
+Las rutas de registro, login, escritura de productos y checkout validan los datos con Zod. Los errores de entrada responden `400`; los IDs de producto deben ser ObjectIds de 24 caracteres hexadecimales. Los formularios de producto aceptan nombre, descripción, precio entero positivo en CLP, URL de imagen como texto y stock entero no negativo. Al editar, solo se permiten esos campos. El checkout recibe de 1 a 100 artículos con `productId` y `quantity`, y limita la cantidad a 100 por producto.
 
 Los errores de API usan un JSON con `message` y, para validaciones, una lista `errors` opcional. La API responde `401` sin autenticación, `403` sin permisos, `404` si la ruta o el producto no existe y `409` ante datos duplicados. Los errores internos muestran un mensaje genérico en producción.
 
-La validación del checkout comprueba el formato y los límites del payload, pero aún recibe el precio del navegador. La tarea posterior del roadmap debe calcularlo desde MongoDB.
+El checkout consulta nombre, precio y stock actuales en MongoDB. No recibe precios ni nombres del navegador y no crea la sesión si falta el producto o no hay unidades suficientes. Esta comprobación no reserva ni descuenta stock; la actualización atómica y la liberación ante fallos se abordarán en la tarea de inventario del Hito 2.
 
 ## Notas de despliegue
 

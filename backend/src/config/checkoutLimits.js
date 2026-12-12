@@ -1,0 +1,2 @@
+export const MAX_CHECKOUT_ITEMS = 100;
+export const MAX_CHECKOUT_QUANTITY = 100;
