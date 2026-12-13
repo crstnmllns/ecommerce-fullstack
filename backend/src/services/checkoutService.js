@@ -1,4 +1,5 @@
 import Stripe from 'stripe';
+import mongoose from 'mongoose';
 import Product from '../models/Product.js';
 import Order from '../models/Order.js';
 import { config } from '../config/config.js';
@@ -14,6 +15,19 @@ const getStripeClient = () => {
 
   stripe ??= new Stripe(config.stripeSecretKey);
   return stripe;
+};
+
+const assertCheckoutInfrastructure = () => {
+  if (!config.stripeWebhookSecret) {
+    throw new HttpError(503, 'Los pagos requieren configurar STRIPE_WEBHOOK_SECRET.', { expose: true });
+  }
+
+  if (mongoose.connection.readyState !== 1) return;
+
+  const topologyType = mongoose.connection.getClient()?.topology?.description?.type;
+  if (topologyType && !['ReplicaSetWithPrimary', 'Sharded', 'LoadBalanced'].includes(topologyType)) {
+    throw new HttpError(503, 'Los pagos requieren MongoDB configurado como replica set para actualizar el inventario.', { expose: true });
+  }
 };
 
 const aggregateItems = (items) => {
@@ -93,6 +107,7 @@ export const createCheckoutSession = async (
   items,
   { successUrl, cancelUrl, stripeClient } = {}
 ) => {
+  assertCheckoutInfrastructure();
   const { orderItems, totalAmount, lineItems } = await buildCheckoutItems(items);
   const client = stripeClient || getStripeClient();
   const order = new Order({ items: orderItems, totalAmount, currency: 'CLP', status: 'pending' });

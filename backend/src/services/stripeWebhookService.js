@@ -1,6 +1,7 @@
 import Stripe from 'stripe';
 import mongoose from 'mongoose';
 import Order from '../models/Order.js';
+import Product from '../models/Product.js';
 import StripeEvent from '../models/StripeEvent.js';
 import { config } from '../config/config.js';
 import { HttpError } from '../errors/HttpError.js';
@@ -30,10 +31,57 @@ const getTransition = (event) => {
 
 const getOrderId = (session) => session.metadata?.orderId || session.client_reference_id;
 
+class InventoryUnavailableError extends Error {
+  constructor() {
+    super('No hay stock suficiente para completar todos los artículos del pedido.');
+    this.name = 'InventoryUnavailableError';
+  }
+}
+
+const withMongoTransaction = async (operation) => {
+  const mongoSession = await mongoose.startSession();
+  try {
+    return await mongoSession.withTransaction(() => operation(mongoSession));
+  } finally {
+    await mongoSession.endSession();
+  }
+};
+
+const persistInventoryConflict = async ({ event, orderId, session, orderModel, eventModel, runInTransaction }) => {
+  await runInTransaction(async (mongoSession) => {
+    const existingEvent = await eventModel.findOne({ eventId: event.id }, null, { session: mongoSession });
+    if (!existingEvent) {
+      await eventModel.create([{
+        eventId: event.id,
+        eventType: event.type,
+        orderId,
+        status: 'processing'
+      }], { session: mongoSession });
+    }
+    await orderModel.updateOne(
+      { _id: orderId, stripeSessionId: session.id, status: 'pending' },
+      { $set: { status: 'paid', inventoryStatus: 'conflict' } },
+      { session: mongoSession }
+    );
+    await eventModel.updateOne(
+      { eventId: event.id },
+      { $set: { status: 'processed', processedAt: new Date() } },
+      { session: mongoSession }
+    );
+  });
+};
+
 export const processStripeWebhook = async (
   payload,
   signature,
-  { stripeClient, webhookSecret, orderModel = Order, eventModel = StripeEvent } = {}
+  {
+    stripeClient,
+    webhookSecret,
+    orderModel = Order,
+    productModel = Product,
+    eventModel = StripeEvent,
+    runInTransaction = withMongoTransaction
+  } = {}
 ) => {
   const secret = webhookSecret || config.stripeWebhookSecret;
   if (!secret) {
@@ -57,48 +105,80 @@ export const processStripeWebhook = async (
   }
 
   const orderId = new mongoose.Types.ObjectId(rawOrderId);
-  let storedEvent = await eventModel.findOne({ eventId: event.id });
-  if (storedEvent?.status === 'processed') return { received: true, duplicate: true };
+  let duplicate = false;
+  const transactionArgs = { event, orderId, session, orderModel, productModel, eventModel };
 
-  if (!storedEvent) {
-    try {
-      storedEvent = await eventModel.create({
+  const applyEvent = async (mongoSession) => {
+    duplicate = false;
+    const previousEvent = await eventModel.findOne({ eventId: event.id }, null, { session: mongoSession });
+    if (previousEvent?.status === 'processed') {
+      duplicate = true;
+      return;
+    }
+
+    if (!previousEvent) {
+      await eventModel.create([{
         eventId: event.id,
         eventType: event.type,
         orderId,
         status: 'processing'
-      });
-    } catch (error) {
-      if (error.code !== 11000) throw error;
-      storedEvent = await eventModel.findOne({ eventId: event.id });
-      if (storedEvent?.status === 'processed') return { received: true, duplicate: true };
+      }], { session: mongoSession });
     }
-  }
 
-  const order = await orderModel.findOne({ _id: orderId, stripeSessionId: session.id });
-  if (!order) {
-    throw new HttpError(500, 'No se encontró el pedido asociado al evento de Stripe.', { expose: false });
-  }
+    const order = await orderModel.findOne({ _id: orderId, stripeSessionId: session.id }, null, { session: mongoSession });
+    if (!order) {
+      throw new HttpError(500, 'No se encontró el pedido asociado al evento de Stripe.', { expose: false });
+    }
 
-  if (nextStatus === 'paid'
-    && (session.currency !== order.currency.toLowerCase()
-      || session.amount_total !== order.totalAmount
-      || session.payment_status !== 'paid')) {
-    throw new HttpError(400, 'El importe o la moneda del pago no coincide con el pedido.');
-  }
+    if (nextStatus === 'paid'
+      && (session.currency !== order.currency.toLowerCase()
+        || session.amount_total !== order.totalAmount
+        || session.payment_status !== 'paid')) {
+      throw new HttpError(400, 'El importe o la moneda del pago no coincide con el pedido.');
+    }
 
-  if (order.status === 'pending') {
-    // The conditional update makes competing terminal events a one-way transition.
-    await orderModel.updateOne(
-      { _id: orderId, stripeSessionId: session.id, status: 'pending' },
-      { $set: { status: nextStatus } }
+    if (order.status === 'pending') {
+      if (nextStatus === 'paid') {
+        for (const item of order.items) {
+          const updatedProduct = await productModel.findOneAndUpdate(
+            { _id: item.productId, stock: { $gte: item.quantity } },
+            { $inc: { stock: -item.quantity } },
+            { new: true, session: mongoSession }
+          );
+          if (!updatedProduct) throw new InventoryUnavailableError();
+        }
+
+        await orderModel.updateOne(
+          { _id: orderId, stripeSessionId: session.id, status: 'pending' },
+          { $set: { status: 'paid', inventoryStatus: 'committed' } },
+          { session: mongoSession }
+        );
+      } else {
+        await orderModel.updateOne(
+          { _id: orderId, stripeSessionId: session.id, status: 'pending' },
+          { $set: { status: nextStatus } },
+          { session: mongoSession }
+        );
+      }
+    }
+
+    await eventModel.updateOne(
+      { eventId: event.id },
+      { $set: { status: 'processed', processedAt: new Date() } },
+      { session: mongoSession }
     );
+  };
+
+  try {
+    await runInTransaction((mongoSession) => applyEvent(mongoSession));
+  } catch (error) {
+    if (!(error instanceof InventoryUnavailableError)) throw error;
+    await persistInventoryConflict({
+      ...transactionArgs,
+      runInTransaction
+    });
+    return { received: true, status: 'paid', inventoryStatus: 'conflict' };
   }
 
-  await eventModel.updateOne(
-    { eventId: event.id },
-    { $set: { status: 'processed', processedAt: new Date() } }
-  );
-
-  return { received: true, status: nextStatus };
+  return duplicate ? { received: true, duplicate: true } : { received: true, status: nextStatus };
 };

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import jwt from 'jsonwebtoken';
 import Stripe from 'stripe';
+import mongoose from 'mongoose';
 
 process.env.JWT_SECRET = 'api-tests-only-secret';
 process.env.STRIPE_SECRET_KEY = 'sk_test_api_tests_key';
@@ -476,13 +477,22 @@ const fakeStripeClient = (event, { invalidSignature = false } = {}) => ({
   }
 });
 
+const runInTestTransaction = (operation) => operation({ testSession: true });
+
 test('Stripe webhook verifies the signature and changes a matching pending order to paid once', async (context) => {
   const orderId = '507f1f77bcf86cd799439011';
-  const order = { _id: orderId, stripeSessionId: 'cs_test_webhook_1', status: 'pending', currency: 'CLP', totalAmount: 25980 };
+  const order = {
+    _id: orderId,
+    stripeSessionId: 'cs_test_webhook_1',
+    status: 'pending',
+    currency: 'CLP',
+    totalAmount: 25980,
+    items: [{ productId: '507f1f77bcf86cd799439012', quantity: 2 }]
+  };
   const records = new Map();
   let orderUpdates = 0;
   context.mock.method(StripeEvent, 'findOne', async ({ eventId }) => records.get(eventId) || null);
-  context.mock.method(StripeEvent, 'create', async (record) => {
+  context.mock.method(StripeEvent, 'create', async ([record]) => {
     const stored = { ...record };
     records.set(record.eventId, stored);
     return stored;
@@ -499,13 +509,19 @@ test('Stripe webhook verifies the signature and changes a matching pending order
   context.mock.method(Order, 'updateOne', async (query, update) => {
     assert.equal(query.status, 'pending');
     order.status = update.$set.status;
+    order.inventoryStatus = update.$set.inventoryStatus || order.inventoryStatus;
     orderUpdates += 1;
     return { modifiedCount: 1 };
+  });
+  context.mock.method(Product, 'findOneAndUpdate', async (filter, update) => {
+    assert.equal(filter.stock.$gte, 2);
+    return { stock: 1 + update.$inc.stock };
   });
 
   const options = {
     stripeClient: fakeStripeClient(webhookEvent()),
-    webhookSecret: 'whsec_api_tests_secret'
+    webhookSecret: 'whsec_api_tests_secret',
+    runInTransaction: runInTestTransaction
   };
   const first = await processStripeWebhook(Buffer.from('{}'), 'test-signature', options);
   const duplicate = await processStripeWebhook(Buffer.from('{}'), 'test-signature', options);
@@ -513,6 +529,7 @@ test('Stripe webhook verifies the signature and changes a matching pending order
   assert.deepEqual(first, { received: true, status: 'paid' });
   assert.deepEqual(duplicate, { received: true, duplicate: true });
   assert.equal(order.status, 'paid');
+  assert.equal(order.inventoryStatus, 'committed');
   assert.equal(orderUpdates, 1);
   assert.equal(records.get('evt_payment_completed_1').status, 'processed');
 });
@@ -529,7 +546,7 @@ test('Stripe webhook rejects payment amounts that do not match the order', async
   const orderId = '507f1f77bcf86cd799439011';
   const order = { _id: orderId, stripeSessionId: 'cs_test_webhook_1', status: 'pending', currency: 'CLP', totalAmount: 25980 };
   context.mock.method(StripeEvent, 'findOne', async () => null);
-  context.mock.method(StripeEvent, 'create', async (record) => {
+  context.mock.method(StripeEvent, 'create', async ([record]) => {
     records.set(record.eventId, { ...record });
     return records.get(record.eventId);
   });
@@ -542,7 +559,8 @@ test('Stripe webhook rejects payment amounts that do not match the order', async
       ...webhookEvent().data.object,
       amount_total: 1
     } } })),
-    webhookSecret: 'whsec_api_tests_secret'
+    webhookSecret: 'whsec_api_tests_secret',
+    runInTransaction: runInTestTransaction
   }), { status: 400 });
   assert.equal(updateCalls, 0);
 });
@@ -560,7 +578,7 @@ test('Stripe webhook records failed and expired checkout states', async () => {
     };
     const eventModel = {
       findOne: async ({ eventId }) => storedEvents.get(eventId) || null,
-      create: async (record) => {
+      create: async ([record]) => {
         const stored = { ...record };
         storedEvents.set(record.eventId, stored);
         return stored;
@@ -572,7 +590,8 @@ test('Stripe webhook records failed and expired checkout states', async () => {
       stripeClient: fakeStripeClient(event),
       webhookSecret: 'whsec_api_tests_secret',
       orderModel,
-      eventModel
+      eventModel,
+      runInTransaction: runInTestTransaction
     });
     assert.deepEqual(result, { received: true, status: expectedStatus });
     assert.equal(order.status, expectedStatus);
@@ -592,7 +611,7 @@ test('webhook endpoint accepts a real Stripe test signature and updates the orde
   const order = { _id: orderId, stripeSessionId: 'cs_test_http_webhook', status: 'pending', currency: 'CLP', totalAmount: 5000 };
   const eventRecords = new Map();
   context.mock.method(StripeEvent, 'findOne', async ({ eventId }) => eventRecords.get(eventId) || null);
-  context.mock.method(StripeEvent, 'create', async (record) => {
+  context.mock.method(StripeEvent, 'create', async ([record]) => {
     const stored = { ...record };
     eventRecords.set(record.eventId, stored);
     return stored;
@@ -601,8 +620,16 @@ test('webhook endpoint accepts a real Stripe test signature and updates the orde
     Object.assign(eventRecords.get(eventId), update.$set);
   });
   context.mock.method(Order, 'findOne', async () => order);
-  context.mock.method(Order, 'updateOne', async (_query, update) => { order.status = update.$set.status; });
+  context.mock.method(Order, 'updateOne', async (_query, update) => {
+    Object.assign(order, update.$set);
+  });
+  context.mock.method(Product, 'findOneAndUpdate', async () => ({ stock: 1 }));
+  context.mock.method(mongoose, 'startSession', async () => ({
+    withTransaction: (operation) => operation({}),
+    endSession: async () => {}
+  }));
 
+  order.items = [{ productId: '507f1f77bcf86cd799439012', quantity: 1 }];
   const payload = JSON.stringify(webhookEvent({
     id: 'evt_real_signature',
     data: { object: {
@@ -625,4 +652,151 @@ test('webhook endpoint accepts a real Stripe test signature and updates the orde
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { received: true, status: 'paid' });
   assert.equal(order.status, 'paid');
+  assert.equal(order.inventoryStatus, 'committed');
+});
+
+test('concurrent paid webhooks never decrement stock below zero', async () => {
+  const product = { _id: '507f1f77bcf86cd799439013', stock: 1 };
+  const orders = new Map();
+  const events = new Map();
+  for (const [index, id] of ['507f1f77bcf86cd799439011', '507f1f77bcf86cd799439012'].entries()) {
+    orders.set(id, {
+      _id: id,
+      stripeSessionId: `cs_test_concurrent_${index}`,
+      status: 'pending',
+      inventoryStatus: 'not_applied',
+      currency: 'CLP',
+      totalAmount: 100,
+      items: [{ productId: product._id, quantity: 1 }]
+    });
+  }
+
+  const orderModel = {
+    findOne: async ({ _id, stripeSessionId }) => {
+      const order = orders.get(_id.toString());
+      return order?.stripeSessionId === stripeSessionId ? order : null;
+    },
+    updateOne: async ({ _id, status }, update) => {
+      const order = orders.get(_id.toString());
+      if (order?.status === status) Object.assign(order, update.$set);
+      return { modifiedCount: order?.status === update.$set.status ? 1 : 0 };
+    }
+  };
+  const productModel = {
+    findOneAndUpdate: async (filter, update) => {
+      if (product.stock < filter.stock.$gte) return null;
+      product.stock += update.$inc.stock;
+      return product;
+    }
+  };
+  const eventModel = {
+    findOne: async ({ eventId }) => events.get(eventId) || null,
+    create: async ([record]) => {
+      const stored = { ...record };
+      events.set(record.eventId, stored);
+      return [stored];
+    },
+    updateOne: async ({ eventId }, update) => Object.assign(events.get(eventId), update.$set)
+  };
+
+  const attempts = [...orders.values()].map((order, index) => {
+    const event = webhookEvent({
+      id: `evt_concurrent_${index}`,
+      data: { object: {
+        ...webhookEvent().data.object,
+        id: order.stripeSessionId,
+        metadata: { orderId: order._id },
+        client_reference_id: order._id,
+        amount_total: 100
+      } }
+    });
+    return processStripeWebhook(Buffer.from('{}'), 'test-signature', {
+      stripeClient: fakeStripeClient(event),
+      webhookSecret: 'whsec_api_tests_secret',
+      orderModel,
+      productModel,
+      eventModel,
+      runInTransaction: runInTestTransaction
+    });
+  });
+
+  await Promise.all(attempts);
+  assert.equal(product.stock, 0);
+  assert.deepEqual([...orders.values()].map(({ inventoryStatus }) => inventoryStatus).sort(), ['committed', 'conflict']);
+});
+
+test('insufficient stock in one line rolls back all other decrements and flags the paid order', async () => {
+  const order = {
+    _id: '507f1f77bcf86cd799439011',
+    stripeSessionId: 'cs_test_multiline',
+    status: 'pending',
+    inventoryStatus: 'not_applied',
+    currency: 'CLP',
+    totalAmount: 300,
+    items: [
+      { productId: '507f1f77bcf86cd799439012', quantity: 1 },
+      { productId: '507f1f77bcf86cd799439013', quantity: 1 }
+    ]
+  };
+  const products = new Map([
+    ['507f1f77bcf86cd799439012', { _id: '507f1f77bcf86cd799439012', stock: 5 }],
+    ['507f1f77bcf86cd799439013', { _id: '507f1f77bcf86cd799439013', stock: 0 }]
+  ]);
+  const events = new Map();
+  const orderModel = {
+    findOne: async () => order,
+    updateOne: async (_query, update) => { Object.assign(order, update.$set); }
+  };
+  const productModel = {
+    findOneAndUpdate: async (filter, update) => {
+      const product = products.get(filter._id.toString());
+      if (product.stock < filter.stock.$gte) return null;
+      product.stock += update.$inc.stock;
+      return product;
+    }
+  };
+  const eventModel = {
+    findOne: async ({ eventId }) => events.get(eventId) || null,
+    create: async ([record]) => {
+      events.set(record.eventId, { ...record });
+      return [events.get(record.eventId)];
+    },
+    updateOne: async ({ eventId }, update) => Object.assign(events.get(eventId), update.$set)
+  };
+  const runInTransaction = async (operation) => {
+    const stocksBefore = new Map([...products].map(([id, product]) => [id, product.stock]));
+    const eventRecordsBefore = new Map(events);
+    const orderBefore = { ...order };
+    try {
+      return await operation({});
+    } catch (error) {
+      for (const [id, stock] of stocksBefore) products.get(id).stock = stock;
+      events.clear();
+      for (const [id, event] of eventRecordsBefore) events.set(id, event);
+      Object.assign(order, orderBefore);
+      throw error;
+    }
+  };
+  const event = webhookEvent({ data: { object: {
+    ...webhookEvent().data.object,
+    id: order.stripeSessionId,
+    metadata: { orderId: order._id },
+    client_reference_id: order._id,
+    amount_total: order.totalAmount
+  } } });
+
+  const result = await processStripeWebhook(Buffer.from('{}'), 'test-signature', {
+    stripeClient: fakeStripeClient(event),
+    webhookSecret: 'whsec_api_tests_secret',
+    orderModel,
+    productModel,
+    eventModel,
+    runInTransaction
+  });
+
+  assert.deepEqual(result, { received: true, status: 'paid', inventoryStatus: 'conflict' });
+  assert.equal(products.get('507f1f77bcf86cd799439012').stock, 5);
+  assert.equal(products.get('507f1f77bcf86cd799439013').stock, 0);
+  assert.equal(order.status, 'paid');
+  assert.equal(order.inventoryStatus, 'conflict');
 });

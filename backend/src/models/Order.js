@@ -20,6 +20,12 @@ const OrderSchema = new mongoose.Schema({
     required: true,
     enum: ['pending', 'paid', 'failed', 'expired'],
     default: 'pending'
+  },
+  inventoryStatus: {
+    type: String,
+    required: true,
+    enum: ['not_applied', 'committed', 'conflict'],
+    default: 'not_applied'
   }
 }, { timestamps: true });
 
