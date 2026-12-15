@@ -46,6 +46,10 @@ export const productIdSchema = z.strictObject({
   id: objectIdSchema
 });
 
+export const orderIdSchema = z.strictObject({
+  orderId: objectIdSchema
+});
+
 export const checkoutSchema = z.strictObject({
   items: z.array(z.strictObject({
     productId: objectIdSchema,

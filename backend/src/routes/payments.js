@@ -1,10 +1,11 @@
 import express from 'express';
-import { createCheckoutSession } from '../controllers/paymentController.js';
-import { validateBody } from '../middleware/validateRequest.js';
-import { checkoutSchema } from '../validators/requestSchemas.js';
+import { createCheckoutSession, getOrderStatus } from '../controllers/paymentController.js';
+import { validateBody, validateParams } from '../middleware/validateRequest.js';
+import { checkoutSchema, orderIdSchema } from '../validators/requestSchemas.js';
 
 const router = express.Router();
 
 router.post('/create-checkout-session', validateBody(checkoutSchema), createCheckoutSession);
+router.get('/orders/:orderId/status', validateParams(orderIdSchema), getOrderStatus);
 
 export default router;

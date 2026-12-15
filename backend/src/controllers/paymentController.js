@@ -1,4 +1,5 @@
 import { createCheckoutSession as createSession } from '../services/checkoutService.js';
+import { getStatus as getOrderStatusService } from '../services/orderService.js';
 
 export const createCheckoutSession = async (req, res, next) => {
   try {
@@ -8,6 +9,15 @@ export const createCheckoutSession = async (req, res, next) => {
     });
 
     res.json({ sessionId: session.id, orderId });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getOrderStatus = async (req, res, next) => {
+  try {
+    const status = await getOrderStatusService(req.params.orderId);
+    res.json(status);
   } catch (err) {
     next(err);
   }

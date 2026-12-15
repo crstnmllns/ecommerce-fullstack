@@ -309,6 +309,27 @@ test('checkout accepts only product IDs and valid quantities', async () => {
   assert.deepEqual(responses.map(({ status }) => status), [400, 400, 400, 400, 400]);
 });
 
+test('order status endpoint validates IDs and returns persisted status', async (context) => {
+  const orderId = '507f1f77bcf86cd799439011';
+  let order = { status: 'pending', inventoryStatus: 'not_applied' };
+  context.mock.method(Order, 'findById', async () => order);
+
+  const invalid = await send(`/api/payments/orders/not-an-object-id/status`);
+  assert.equal(invalid.status, 400);
+
+  const pending = await send(`/api/payments/orders/${orderId}/status`);
+  assert.equal(pending.status, 200);
+  assert.deepEqual(await pending.json(), {
+    status: 'pending',
+    inventoryStatus: 'not_applied'
+  });
+
+  order = null;
+  const missing = await send(`/api/payments/orders/${orderId}/status`);
+  assert.equal(missing.status, 404);
+  assert.deepEqual(await missing.json(), { message: 'Pedido no encontrado.' });
+});
+
 test('checkout builds Stripe line items from current MongoDB product data', async (context) => {
   const productId = '507f1f77bcf86cd799439011';
   const product = {
@@ -357,7 +378,10 @@ test('checkout builds Stripe line items from current MongoDB product data', asyn
     },
     quantity: 2
   }]);
-  assert.equal(stripeRequest.success_url, 'http://localhost:5173/success');
+  assert.equal(
+    stripeRequest.success_url,
+    `http://localhost:5173/success?orderId=${result.orderId}`
+  );
   assert.equal(stripeRequest.cancel_url, 'http://localhost:5173/cancel');
   assert.equal(stripeRequest.client_reference_id, result.orderId);
   assert.deepEqual(stripeRequest.metadata, { orderId: result.orderId });

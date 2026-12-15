@@ -1,4 +1,4 @@
-import { createContext, useState } from 'react';
+import { createContext, useCallback, useState } from 'react';
 
 export const CartContext = createContext();
 
@@ -21,10 +21,14 @@ export function CartProvider({ children }) {
     setItems(prev => prev.filter(i => i._id !== id));
   };
 
+  const clearCart = useCallback(() => {
+    setItems([]);
+  }, []);
+
   const total = items.reduce((sum, i) => sum + i.price * i.qty, 0);
 
   return (
-    <CartContext.Provider value={{ items, addToCart, removeFromCart, total }}>
+    <CartContext.Provider value={{ items, addToCart, removeFromCart, clearCart, total }}>
       {children}
     </CartContext.Provider>
   );

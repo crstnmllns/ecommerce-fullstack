@@ -16,6 +16,7 @@ export default function Checkout() {
         quantity: item.qty || 1
       }))
     });
+    sessionStorage.setItem('pendingOrderId', data.orderId);
     stripe.redirectToCheckout({ sessionId: data.sessionId });
   };
 

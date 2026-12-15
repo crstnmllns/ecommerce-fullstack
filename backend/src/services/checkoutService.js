@@ -17,6 +17,12 @@ const getStripeClient = () => {
   return stripe;
 };
 
+const appendOrderId = (successUrl, orderId) => {
+  if (!successUrl) return successUrl;
+  const separator = successUrl.includes('?') ? '&' : '?';
+  return `${successUrl}${separator}orderId=${encodeURIComponent(orderId)}`;
+};
+
 const assertCheckoutInfrastructure = () => {
   if (!config.stripeWebhookSecret) {
     throw new HttpError(503, 'Los pagos requieren configurar STRIPE_WEBHOOK_SECRET.', { expose: true });
@@ -115,19 +121,20 @@ export const createCheckoutSession = async (
 
   let session;
   try {
+    const orderId = order._id.toString();
     session = await client.checkout.sessions.create({
       payment_method_types: ['card'],
       mode: 'payment',
       line_items: lineItems,
-      success_url: successUrl,
+      success_url: appendOrderId(successUrl, orderId),
       cancel_url: cancelUrl,
-      client_reference_id: order._id.toString(),
-      metadata: { orderId: order._id.toString() }
+      client_reference_id: orderId,
+      metadata: { orderId }
     });
 
     order.stripeSessionId = session.id;
     await order.save();
-    return { session, orderId: order._id.toString() };
+    return { session, orderId };
   } catch (error) {
     if (session?.id) {
       try {
