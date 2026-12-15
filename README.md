@@ -2,7 +2,7 @@
 
 Aplicación web de comercio electrónico construida con React y Node.js. Incluye un catálogo de productos, registro e inicio de sesión, carrito en el navegador y creación de una sesión de pago con Stripe Checkout. El backend ofrece una API REST y guarda usuarios y productos en MongoDB.
 
-> El proyecto cubre flujos básicos de demostración. Persiste pedidos y actualiza su estado mediante webhook firmado; todavía no actualiza inventario ni ofrece historial de compras.
+> El proyecto persiste pedidos, confirma su estado con webhooks firmados y descuenta inventario en la confirmación del pago. No ofrece todavía historial de compras.
 
 ## Tecnologías
 
@@ -29,9 +29,9 @@ El registro público siempre crea cuentas con rol `user`. Las escrituras del cat
 
 ## Requisitos
 
-- Node.js y npm instalados.
-- Acceso a una instancia de MongoDB local o remota.
-- Claves de Stripe si se desea probar el checkout.
+- Docker Desktop con Docker Compose para el arranque integrado.
+- Node.js y npm si se ejecutará el proyecto sin Docker.
+- Claves de prueba de Stripe si se desea probar el checkout.
 
 ## Configuración
 
@@ -55,7 +55,7 @@ STRIPE_WEBHOOK_SECRET=<SECRETO_DE_FIRMA_DEL_WEBHOOK>
 
 `MONGO_URI` y `JWT_SECRET` son necesarios para la aplicación. `STRIPE_SECRET_KEY` se requiere para crear sesiones de pago y `STRIPE_WEBHOOK_SECRET` para aceptar webhooks firmados. Reemplaza los valores de ejemplo; usa las credenciales de prueba de Stripe durante el desarrollo. No compartas ni confirmes el archivo `.env`.
 
-El backend valida `MONGO_URI` y `JWT_SECRET` al iniciar y solo abre el puerto después de conectarse a MongoDB. `STRIPE_SECRET_KEY` puede omitirse si no vas a usar pagos; `STRIPE_WEBHOOK_SECRET` solo hace falta para recibir eventos firmados. El endpoint `GET http://localhost:5000/health/ready` devuelve `200` cuando MongoDB está conectada y `503` si no está lista.
+El backend valida `MONGO_URI` y `JWT_SECRET` al iniciar y solo abre el puerto después de conectarse a MongoDB. Para crear sesiones de pago se requieren `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` y MongoDB configurado como replica set, porque la confirmación del pago actualiza el pedido y todos sus productos en una transacción. Si MongoDB está en modo standalone, el checkout responde `503` antes de crear la sesión. `STRIPE_SECRET_KEY` puede omitirse si no vas a usar pagos. El endpoint `GET http://localhost:5000/health/ready` devuelve `200` cuando MongoDB está conectada y `503` si no está lista.
 
 ### Frontend
 
@@ -71,6 +71,67 @@ La configuración de Vite reenvía las solicitudes `/api` a `http://localhost:50
 Las variables con prefijo `VITE_` se incluyen en el código enviado al navegador. No pongas en ellas claves secretas, contraseñas ni credenciales de MongoDB. La clave secreta de Stripe y `JWT_SECRET` solo deben configurarse en el backend.
 
 ## Instalación y ejecución
+
+### Levantar todo con Docker Compose
+
+Desde la raíz del repositorio, crea el archivo de entorno:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Edita `.env` y configura:
+
+```dotenv
+JWT_SECRET=<SECRETO_ALEATORIO_LARGO>
+STRIPE_SECRET_KEY=<CLAVE_SECRETA_DE_PRUEBA_DE_STRIPE>
+VITE_STRIPE_PUBLISHABLE_KEY=<CLAVE_PUBLICABLE_DE_PRUEBA_DE_STRIPE>
+MONGO_HOST_PORT=27018
+```
+
+El secreto `STRIPE_WEBHOOK_SECRET` no se configura manualmente en Docker. El servicio `stripe-cli` obtiene el secreto de Stripe CLI, lo comparte con el backend y mantiene el reenvío de eventos hacia `http://backend:5000/api/payments/webhook`.
+
+Inicia toda la pila:
+
+```powershell
+docker compose up --build
+```
+
+Compose levanta:
+
+- MongoDB con replica set `rs0`.
+- Inicialización automática del replica set.
+- Backend Express en `http://localhost:5000`.
+- Frontend Vite en `http://localhost:5173`.
+- Stripe CLI reenviando los eventos de checkout al backend.
+
+El puerto de MongoDB en el host es `27018` para evitar conflictos con una instalación local de MongoDB en `27017`. El backend se conecta internamente a `mongo:27017`.
+
+Comprueba el backend:
+
+```powershell
+curl.exe http://localhost:5000/health/ready
+```
+
+El resultado esperado es:
+
+```json
+{"status":"ready","database":"connected"}
+```
+
+Para detener los contenedores:
+
+```powershell
+docker compose down
+```
+
+Para eliminar también la base de datos y el secreto compartido:
+
+```powershell
+docker compose down -v
+```
+
+### Ejecución manual sin Docker
 
 Instala y arranca el backend desde una terminal:
 
@@ -90,7 +151,7 @@ npm run dev
 
 Vite muestra en la terminal la dirección local de la aplicación (normalmente `http://localhost:5173`). El backend escucha en el puerto `5000` de forma predeterminada. Mantén ambas terminales ejecutándose mientras trabajas.
 
-No hay un script en la raíz que inicie ambos procesos a la vez.
+No hay un script npm en la raíz que inicie ambos procesos a la vez. Docker Compose sí ofrece un arranque integrado con un solo comando.
 
 Las pruebas del backend simulan los modelos de MongoDB para no tocar la base local ni datos de otros entornos. Incluyen los casos `401`, `403`, registro, login y CRUD.
 
@@ -130,11 +191,12 @@ Las rutas del backend están montadas bajo el prefijo `/api`:
 | `PUT` | `/api/products/:id` | Actualizar un producto; requiere token de administrador. |
 | `DELETE` | `/api/products/:id` | Eliminar un producto; requiere token de administrador. |
 | `POST` | `/api/payments/create-checkout-session` | Crear una sesión de Stripe Checkout. |
+| `GET` | `/api/payments/orders/:orderId/status` | Consultar el estado persistido y el estado de inventario de un pedido. |
 | `POST` | `/api/payments/webhook` | Recibir eventos Stripe; requiere firma válida y configuración del secreto webhook. |
 
-Una respuesta de checkout incluye `sessionId` y `orderId`. El pedido se guarda inicialmente como `pending`, con una copia de los productos, cantidades, precios y total del catálogo; Stripe recibe el `orderId` en `metadata` para que el webhook pueda asociarlo. Actualmente el checkout admite invitados. Todavía no hay endpoint de consulta de pedidos.
+Una respuesta de checkout incluye `sessionId` y `orderId`. El pedido se guarda inicialmente como `pending`, con una copia de los productos, cantidades, precios y total del catálogo; Stripe recibe el `orderId` en `metadata` para que el webhook pueda asociarlo. Actualmente el checkout admite invitados. Existe una consulta puntual del estado por `orderId`, pero no hay historial de pedidos.
 
-El endpoint `POST /api/payments/webhook` recibe eventos Stripe con cuerpo raw, valida `stripe-signature` usando `STRIPE_WEBHOOK_SECRET` y registra el ID del evento para que los reintentos no repitan la transición. En desarrollo, configura el reenvío de Stripe CLI hacia `http://localhost:5000/api/payments/webhook` y copia el secreto `whsec_...` que entrega en `STRIPE_WEBHOOK_SECRET`.
+El endpoint `POST /api/payments/webhook` recibe eventos Stripe con cuerpo raw, valida `stripe-signature` usando `STRIPE_WEBHOOK_SECRET` y registra el ID del evento para que los reintentos no repitan la transición. En desarrollo manual, configura el reenvío de Stripe CLI hacia `http://localhost:5000/api/payments/webhook` y copia el secreto `whsec_...` que entrega en `STRIPE_WEBHOOK_SECRET`. Con Docker Compose, el servicio `stripe-cli` genera ese secreto y lo comparte automáticamente con el backend.
 
 El checkout recibe un cuerpo con IDs de producto y cantidades, por ejemplo: `{"items":[{"productId":"<ObjectId>","quantity":2}]}`. El servidor consulta nombre, precio y stock en MongoDB; no se deben enviar precio ni nombre como fuente de cobro.
 
@@ -142,7 +204,7 @@ Las rutas de registro, login, escritura de productos y checkout validan los dato
 
 Los errores de API usan un JSON con `message` y, para validaciones, una lista `errors` opcional. La API responde `401` sin autenticación, `403` sin permisos, `404` si la ruta o el producto no existe y `409` ante datos duplicados. Los errores internos muestran un mensaje genérico en producción.
 
-El checkout consulta nombre, precio y stock actuales en MongoDB. No recibe precios ni nombres del navegador y no crea la sesión si falta el producto o no hay unidades suficientes. Esta comprobación no reserva ni descuenta stock; la actualización atómica y la liberación ante fallos se abordarán en la tarea de inventario del Hito 2.
+El checkout consulta nombre, precio y stock actuales en MongoDB. No recibe precios ni nombres del navegador y no crea la sesión si falta el producto o no hay unidades suficientes. El stock se descuenta de forma atómica al procesar el webhook de pago. Si dos pagos concurrentes compiten por las últimas unidades, Stripe podría cobrar ambos, pero solo uno descontará stock; el otro pedido queda marcado con conflicto de inventario y requiere revisión/devolución. El inventario nunca queda negativo.
 
 ## Notas de despliegue
 
