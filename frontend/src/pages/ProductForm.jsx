@@ -1,13 +1,20 @@
 import { useState, useEffect, useContext } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import api from '../services/api';
 import { AuthContext } from '../context/AuthContext';
+import { getApiErrorMessage } from '../utils/getApiErrorMessage';
 
 export default function ProductForm() {
   const { user, isLoading } = useContext(AuthContext);
   const { id } = useParams();
   const isEdit = Boolean(id);
   const nav = useNavigate();
+  const [isLoadingProduct, setIsLoadingProduct] = useState(isEdit);
+  const [loadError, setLoadError] = useState('');
+  const [isNotFound, setIsNotFound] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
   const [form, setForm] = useState({
     name: '',
     description: '',
@@ -17,18 +24,45 @@ export default function ProductForm() {
   });
 
   useEffect(() => {
-    if (isEdit) {
-      api.get(`/products/${id}`)
-        .then(res => setForm({
-          name: res.data.name,
-          description: res.data.description,
-          price: res.data.price,
-          imageURL: res.data.imageURL,
-          stock: res.data.stock
-        }))
-        .catch(err => console.error(err));
+    if (!isEdit) {
+      setLoadError('');
+      setIsNotFound(false);
+      setIsLoadingProduct(false);
+      return undefined;
     }
-  }, [id, isEdit]);
+
+    let active = true;
+    setIsLoadingProduct(true);
+    setLoadError('');
+    setIsNotFound(false);
+
+    api.get(`/products/${id}`)
+      .then(({ data }) => {
+        if (!active) return;
+        setForm({
+          name: data.name,
+          description: data.description,
+          price: data.price,
+          imageURL: data.imageURL,
+          stock: data.stock
+        });
+      })
+      .catch((error) => {
+        if (!active) return;
+        if (error.response?.status === 404) {
+          setIsNotFound(true);
+          return;
+        }
+        setLoadError(getApiErrorMessage(error, 'No se pudo cargar el producto. Inténtalo nuevamente.'));
+      })
+      .finally(() => {
+        if (active) setIsLoadingProduct(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [id, isEdit, reloadKey]);
 
   if (isLoading) {
     return <p className="text-center mt-12">Verificando sesión...</p>;
@@ -38,6 +72,34 @@ export default function ProductForm() {
     return <p className="text-center text-red-500 mt-12">Acceso denegado</p>;
   }
 
+  if (isLoadingProduct) {
+    return <p role="status" className="text-center mt-12">Cargando producto...</p>;
+  }
+
+  if (isNotFound) {
+    return (
+      <main className="mx-auto mt-12 max-w-xl space-y-4 text-center">
+        <h1 className="text-2xl font-bold">Producto no encontrado</h1>
+        <Link to="/products" className="text-indigo-600 underline">Volver al catálogo</Link>
+      </main>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <main className="mx-auto mt-12 max-w-xl space-y-4 text-center">
+        <p role="alert" className="text-red-600">{loadError}</p>
+        <button
+          type="button"
+          onClick={() => setReloadKey((key) => key + 1)}
+          className="rounded bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700"
+        >
+          Reintentar
+        </button>
+      </main>
+    );
+  }
+
   const handleChange = e => {
     const { name, value } = e.target;
     setForm(f => ({ ...f, [name]: value }));
@@ -45,6 +107,8 @@ export default function ProductForm() {
 
   const handleSubmit = async e => {
     e.preventDefault();
+    setSubmitError('');
+    setIsSubmitting(true);
     const payload = {
       ...form,
       price: Number(form.price),
@@ -58,7 +122,9 @@ export default function ProductForm() {
       }
       nav('/products');
     } catch (err) {
-      console.error('Error al guardar producto:', err);
+      setSubmitError(getApiErrorMessage(err, 'No se pudo guardar el producto. Inténtalo nuevamente.'));
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -68,6 +134,7 @@ export default function ProductForm() {
         {isEdit ? 'Editar Producto' : 'Nuevo Producto'}
       </h2>
       <form onSubmit={handleSubmit} className="space-y-4">
+        {submitError && <p role="alert" className="text-sm text-red-600">{submitError}</p>}
         {['name','description','imageURL','price','stock'].map(field => (
           <input
             key={field}
@@ -82,9 +149,10 @@ export default function ProductForm() {
         ))}
         <button
           type="submit"
+          disabled={isSubmitting}
           className="w-full py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700 transition"
         >
-          {isEdit ? 'Guardar Cambios' : 'Crear Producto'}
+          {isSubmitting ? 'Guardando...' : isEdit ? 'Guardar Cambios' : 'Crear Producto'}
         </button>
       </form>
     </main>

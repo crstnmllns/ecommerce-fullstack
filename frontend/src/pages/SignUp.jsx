@@ -1,27 +1,40 @@
 import { useState, useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import { useNavigate, Link } from 'react-router-dom';
+import { getApiErrorMessage } from '../utils/getApiErrorMessage';
 
 export default function SignUp() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const { signup } = useContext(AuthContext);
   const nav = useNavigate();
 
-  const submit = async e => {
+  const submit = async (e) => {
     e.preventDefault();
-    await signup(name, email, password);
-    nav('/login');
+    setError('');
+    setIsSubmitting(true);
+    try {
+      await signup(name, email, password);
+      nav('/login');
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'No se pudo crear la cuenta. Inténtalo nuevamente.'));
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <div className="flex items-center justify-center min-h-[80vh] bg-gray-50">
       <form
         onSubmit={submit}
+        aria-busy={isSubmitting}
         className="w-full max-w-md bg-white p-8 rounded-lg shadow-lg space-y-6"
       >
         <h2 className="text-2xl font-bold text-center text-indigo-600">Crear Cuenta</h2>
+        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         <input
           type="text"
           placeholder="Nombre completo"
@@ -48,9 +61,10 @@ export default function SignUp() {
         />
         <button
           type="submit"
+          disabled={isSubmitting}
           className="w-full py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700 transition"
         >
-          Registrarse
+          {isSubmitting ? 'Creando cuenta...' : 'Registrarse'}
         </button>
         <p className="text-center text-gray-600">
           ¿Ya tienes cuenta?{' '}

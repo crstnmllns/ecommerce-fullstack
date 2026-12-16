@@ -3,27 +3,97 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import { CartContext } from '../context/CartContext';
 import { AuthContext } from '../context/AuthContext';
+import { getApiErrorMessage } from '../utils/getApiErrorMessage';
 
 export default function ProductDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [prod, setProd] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [isNotFound, setIsNotFound] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const { addToCart } = useContext(CartContext);
   const { user } = useContext(AuthContext);
 
   useEffect(() => {
+    let active = true;
+    setProd(null);
+    setLoadError('');
+    setIsNotFound(false);
+    setActionError('');
+    setIsLoading(true);
+
     api.get(`/products/${id}`)
-      .then(res => setProd(res.data))
-      .catch(err => console.error(err));
-  }, [id]);
+      .then(({ data }) => {
+        if (active) setProd(data);
+      })
+      .catch((error) => {
+        if (!active) return;
+        if (error.response?.status === 404) {
+          setIsNotFound(true);
+          return;
+        }
+        setLoadError(getApiErrorMessage(error, 'No se pudo cargar el producto. Inténtalo nuevamente.'));
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [id, reloadKey]);
 
   const handleDelete = async () => {
     if (!window.confirm('¿Eliminar este producto?')) return;
-    await api.delete(`/products/${id}`);
-    navigate('/products');
+    setActionError('');
+    setIsDeleting(true);
+    try {
+      await api.delete(`/products/${id}`);
+      navigate('/products');
+    } catch (error) {
+      setActionError(getApiErrorMessage(error, 'No se pudo eliminar el producto. Inténtalo nuevamente.'));
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
-  if (!prod) return <p className="text-center mt-20">Cargando...</p>;
+  if (isLoading) {
+    return <p role="status" className="text-center mt-20">Cargando producto...</p>;
+  }
+
+  if (isNotFound) {
+    return (
+      <main className="mx-auto mt-12 max-w-xl space-y-4 text-center">
+        <h1 className="text-2xl font-bold">Producto no encontrado</h1>
+        <p className="text-gray-600">El producto ya no está disponible.</p>
+        <Link to="/products" className="text-indigo-600 underline">Volver al catálogo</Link>
+      </main>
+    );
+  }
+
+  if (loadError || !prod) {
+    return (
+      <main className="mx-auto mt-12 max-w-xl space-y-4 text-center">
+        <p role="alert" className="text-red-600">
+          {loadError || 'No se pudo cargar el producto.'}
+        </p>
+        <button
+          type="button"
+          onClick={() => setReloadKey((key) => key + 1)}
+          className="rounded bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700"
+        >
+          Reintentar
+        </button>
+        <div>
+          <Link to="/products" className="text-indigo-600 underline">Volver al catálogo</Link>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="max-w-4xl mx-auto p-6 flex flex-col lg:flex-row gap-8">
@@ -40,6 +110,7 @@ export default function ProductDetail() {
         <p className="text-2xl font-semibold text-indigo-600 mb-6">
           ${prod.price.toLocaleString()}
         </p>
+        {actionError && <p role="alert" className="mb-4 text-red-600">{actionError}</p>}
         <button
           onClick={() => addToCart(prod)}
           className="px-5 py-3 bg-indigo-600 text-white rounded-lg shadow hover:bg-indigo-700 transition mb-4"
@@ -57,9 +128,10 @@ export default function ProductDetail() {
             </Link>
             <button
               onClick={handleDelete}
-              className="flex-1 px-5 py-3 bg-red-500 text-white rounded-lg hover:bg-red-600 transition"
+              disabled={isDeleting}
+              className="flex-1 px-5 py-3 bg-red-500 text-white rounded-lg hover:bg-red-600 transition disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Eliminar
+              {isDeleting ? 'Eliminando...' : 'Eliminar'}
             </button>
           </div>
         )}

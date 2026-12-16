@@ -81,7 +81,7 @@
 - The webhook verifies signature, amount/currency, event idempotency and inventory. A paid order with insufficient stock is marked `inventoryStatus: 'conflict'` and requires operational review/refund handling.
 - There is no order-history endpoint.
 - The frontend has no test/lint script. The backend has a native `node:test` suite.
-- Frontend form errors and loading states are inconsistent; avoid introducing a new notification pattern unless the task requires one.
+- Auth forms, catalog, product detail/form, CRUD and checkout show inline loading/error states; catalog and checkout also handle empty states. API messages use the shared `getApiErrorMessage` helper. Preserve these patterns when extending the flows.
 - Product form fields are all visually required, but the backend schema permits optional description/imageURL/stock on create.
 - `@stripe/react-stripe-js` is declared but the current checkout uses `@stripe/stripe-js` directly.
 

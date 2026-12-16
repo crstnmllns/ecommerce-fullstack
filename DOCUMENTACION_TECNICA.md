@@ -181,7 +181,7 @@ No se observa un componente de ruta protegida: rutas de perfil/formulario se pue
 
 ### API, formularios, validación y errores
 
-Las llamadas usan Axios a través de `frontend/src/services/api.js`. El listado y detalle manejan fallos con `console.error`; el alta/edición también captura y escribe a consola; la eliminación y el inicio de sesión/registro no presentan un manejo de error visible consistente. No se observa estado de error dedicado, toast, banner, reintento ni indicador de carga general.
+Las llamadas usan Axios a través de `frontend/src/services/api.js`. Los formularios de autenticación, catálogo, detalle y mantenimiento de productos, y checkout muestran estados de carga o errores en la interfaz. Los errores HTTP reutilizan el `message` de la API y los fallos de red muestran mensajes de respaldo; catálogo, detalle y carga del formulario permiten reintentar. El catálogo distingue una lista vacía y el detalle separa un `404` de una carga pendiente. No se usa un sistema global de notificaciones.
 
 Los formularios usan controles HTML (`required`, `type="email"`, `type="password"`, `type="number"`) y estado React controlado. La validación del navegador mejora la experiencia, mientras que Zod en el backend valida los cuerpos de registro, login, productos y checkout. Los campos de `ProductForm` se generan desde nombres de campo y todos quedan como requeridos desde el cliente, aunque algunos campos del esquema Mongo no lo son.
 
@@ -623,7 +623,7 @@ Prioridad sugerida: **P0** bloquea seguridad/integridad de una operación; **P1*
 | P1 (implementado) | Mejorar sesión y rehidratación | `GET /api/auth/me` rehidrata el usuario con un JWT válido; token inválido/cuenta inexistente limpia la sesión local; logout elimina el header Axios. Evaluar más adelante cookie segura y defensas CSRF según los requisitos. |
 | P1 | Endurecer configuración y abuso | Validar env al arranque; agregar rate limit para autenticación, Helmet/CSP, límite explícito de JSON, logging estructurado y gestión de secretos en plataforma. |
 | P0 (implementado) | Sincronizar inventario | Descontar el stock dentro de la transacción que confirma el pedido; pagos fallidos/expirados no cambian existencias. Un conflicto de stock se registra para revisión. |
-| P2 | Completar UX de errores/carga | Mostrar estados de carga, error y vacío; manejar fallos de login/registro/pago y deshabilitar doble envío. |
+| P2 (implementado) | Estados de carga y error en flujos críticos | Autenticación, catálogo, formularios de producto, CRUD y checkout muestran progreso y errores recuperables; el catálogo tiene estado vacío y el detalle distingue `404` de carga. |
 | P2 | Persistir carrito | Guardar localmente o asociarlo a usuario en backend; validar siempre con inventario/precios actuales al iniciar pago. |
 | P2 | Escalar catálogo | Añadir paginación, filtros, índices adecuados y límites de consulta; considerar carga de imágenes/CDN en lugar de depender de URL libre. |
 | P2 | Reforzar actualización Mongoose | Usar validadores en actualizaciones, seleccionar campos permitidos (allowlist) y controlar explícitamente campos que puede cambiar el usuario. |
