@@ -4,7 +4,7 @@ import { AuthContext } from '../context/AuthContext';
 import { CartContext } from '../context/CartContext';
 
 export default function Header() {
-  const { user, logout } = useContext(AuthContext);
+  const { user, logout, isLoading, authError } = useContext(AuthContext);
   const { items } = useContext(CartContext);
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -22,7 +22,11 @@ export default function Header() {
           <Link to="/checkout" className="text-gray-700 hover:text-indigo-600">
             Carrito ({items.length})
           </Link>
-          {user ? (
+          {isLoading ? (
+            <span role="status" className="text-gray-500">Verificando sesión...</span>
+          ) : authError ? (
+            <span role="alert" className="text-sm text-red-600">{authError}</span>
+          ) : user ? (
             <>
               <span className="text-gray-700">Hola, <span className="font-medium">{user.name}</span></span>
               <button

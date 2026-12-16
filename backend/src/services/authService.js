@@ -3,9 +3,22 @@ import jwt from 'jsonwebtoken';
 import { config } from '../config/config.js';
 import { HttpError } from '../errors/HttpError.js';
 
+const toPublicUser = (user) => ({
+  id: user._id,
+  name: user.name,
+  email: user.email
+});
+
 export const signupService = async ({ name, email, password }) => {
   const user = new User({ name, email: email.trim().toLowerCase(), password, role: 'user' });
   await user.save();
+};
+
+export const getCurrentUserService = async (userId) => {
+  const user = await User.findById(userId);
+  if (!user) throw new HttpError(401, 'La sesión ya no es válida.');
+
+  return toPublicUser(user);
 };
 
 export const loginService = async ({ email, password }) => {
@@ -18,10 +31,6 @@ export const loginService = async ({ email, password }) => {
 
   return {
     token,
-    user: {
-      id: user._id,
-      name: user.name,
-      email: user.email
-    }
+    user: toPublicUser(user)
   };
 };

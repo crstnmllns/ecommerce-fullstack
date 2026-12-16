@@ -1,4 +1,17 @@
-import { loginService, signupService } from '../services/authService.js';
+import {
+  getCurrentUserService,
+  loginService,
+  signupService
+} from '../services/authService.js';
+
+export const getCurrentUser = async (req, res, next) => {
+  try {
+    const user = await getCurrentUserService(req.user.id);
+    res.json({ user });
+  } catch (error) {
+    next(error);
+  }
+};
 
 export const signup = async (req, res, next) => {
   try {

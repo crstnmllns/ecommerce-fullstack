@@ -162,10 +162,10 @@ No se observa un componente de ruta protegida: rutas de perfil/formulario se pue
 
 ### Estado y componentes reutilizables
 
-- `AuthContext` expone `user`, `login`, `signup` y `logout`. Mantiene el token en `localStorage` y coloca `Authorization: Bearer ...` en los defaults de Axios cuando cambia `token`.
+- `AuthContext` expone `user`, `login`, `signup`, `logout` e `isLoading`. Mantiene el token en `localStorage`, consulta `/api/auth/me` al iniciar y configura el header Authorization de Axios. Logout elimina token, usuario y header.
 - `CartContext` mantiene `items`, `addToCart`, `removeFromCart` y `total`. Si se añade de nuevo un producto con el mismo `_id`, incrementa su propiedad `qty`.
 - `Header` reutiliza esos contextos y presenta `items.length` como cantidad del carrito. Es un número de líneas de producto distintas, no la suma de cantidades.
-- El carrito y el usuario no se persisten de forma integral. El token sobrevive a una recarga, pero `user` se inicializa como `null` y no se consulta un endpoint “me” para restaurarlo. Por esto, tras recargar, la interfaz puede mostrar al visitante como desconectado aunque el token se encuentre guardado.
+- El carrito sigue siendo temporal y se pierde al recargar. Si hay un token guardado, `AuthContext` consulta `GET /api/auth/me` para restaurar el usuario vigente; si el token es inválido o la cuenta ya no existe, limpia token y header. Mientras valida la sesión, expone `isLoading`.
 
 ### Páginas
 
@@ -219,6 +219,7 @@ Todas las rutas API llevan prefijo `/api` por el montaje en `backend/src/server.
 |---|---|---|---|
 | POST | `/api/auth/signup` | — | Crear usuario; respuesta 201 `{ msg: 'Usuario creado' }`. |
 | POST | `/api/auth/login` | — | Validar credenciales y devolver token y datos públicos del usuario. |
+| GET | `/api/auth/me` | `isAuth` | Devolver `{ user: { id, name, email } }` para el token vigente; cuenta inexistente responde 401. |
 | GET | `/api/products` | — | Devolver todos los productos. |
 | GET | `/api/products/:id` | — | Buscar producto por ID. |
 | POST | `/api/products` | `isAuth` | Crear producto. |
@@ -233,7 +234,7 @@ Definiciones en `backend/src/routes/auth.js`, `backend/src/routes/products.js` y
 ### Controllers, services y modelos
 
 - Los controladores de autenticación (`backend/src/controllers/authController.js`) llaman a `authService`, responden con códigos JSON y delegan excepciones con `next(error)`.
-- `backend/src/services/authService.js` crea usuarios, verifica el hash, genera JWT y omite la contraseña en el objeto del usuario de respuesta.
+- `backend/src/services/authService.js` crea usuarios, verifica el hash, genera JWT y entrega DTOs públicos sin contraseña para login y consulta de sesión.
 - Los controladores de productos (`backend/src/controllers/productController.js`) adaptan parámetros/JSON a los servicios.
 - `backend/src/services/productService.js` usa Mongoose para `save`, `find`, `findById`, `findByIdAndUpdate` y `findByIdAndDelete`.
 - `backend/src/controllers/paymentController.js` solicita al servicio de checkout el pedido y la sesión Stripe; devuelve `sessionId` y `orderId`.
@@ -352,9 +353,10 @@ El diagrama muestra las dos colecciones y sus campos, sin conectarlas porque **n
 
 - **Qué hace:** registro guarda una cuenta; login valida credenciales y recibe JWT; perfil muestra nombre/email almacenados en contexto.
 - **Frontend:** `frontend/src/pages/SignUp.jsx`, `frontend/src/pages/Login.jsx`, `frontend/src/pages/Profile.jsx`, `frontend/src/context/AuthContext.jsx`.
-- **Backend:** `POST /api/auth/signup`, `POST /api/auth/login`, controladores y `authService`.
+- **Backend:** `POST /api/auth/signup`, `POST /api/auth/login`, `GET /api/auth/me`, controladores y `authService`.
+- **Rehidratación:** `/api/auth/me` valida el JWT y recupera el usuario desde MongoDB. Si el token no es válido o la cuenta fue eliminada, el frontend elimina la credencial local.
 - **Datos:** `User` con hash de contraseña, email único y role default.
-- **Límite:** no hay endpoint de usuario actual, recuperación de contraseña, verificación de correo ni manejo de sesiones persistidas en servidor. El perfil depende del estado local de React y no rehidrata el objeto `user` después de recargar.
+- **Límite:** no hay recuperación de contraseña, verificación de correo ni manejo de sesiones persistidas en servidor. El token sigue en `localStorage`, accesible al JavaScript del sitio; evaluar cookies `HttpOnly` implica diseñar también las defensas CSRF.
 
 ### Carrito
 
@@ -420,12 +422,12 @@ Esta sección describe lo encontrado en el código y recomendaciones defensivas;
 2. **Pago válido sin stock suficiente:** se permiten sesiones concurrentes para las últimas unidades, pero el webhook descuenta atómicamente al confirmar. El pago que no alcance stock queda marcado para revisión y requiere un futuro flujo de devolución; para evitar ventas negativas, no se marca como surtible.
 3. **Consulta de pago pendiente:** el webhook firmado actualiza el estado e ignora eventos repetidos. `/success` consulta `GET /api/payments/orders/:orderId/status`, sondea mientras el pedido sigue pendiente y solo limpia el carrito cuando el estado es `paid`.
 4. **Validación de entrada incompleta:** faltan reglas de longitud/formato, rangos de precio/cantidad, validación de IDs y sanitización/normalización consistente. El endpoint de registro tampoco valida políticas de contraseña.
-5. **Token en `localStorage`:** persiste tras recarga y queda accesible al JavaScript de la página. Una vulnerabilidad XSS podría exponerlo. Evaluar cookie `HttpOnly`, `Secure`, `SameSite` y protecciones CSRF según el modelo de sesión.
+5. **Token en `localStorage`:** permite rehidratar la sesión mediante `/api/auth/me`, pero queda accesible al JavaScript de la página. Una vulnerabilidad XSS podría exponerlo. La cookie `HttpOnly`, `Secure`, `SameSite` reduciría ese acceso, pero requiere diseñar también protecciones CSRF; no se cambia el modelo de almacenamiento en esta implementación.
 6. **Logs del servidor sin estructura:** las respuestas de errores internos son genéricas en producción, pero los errores `5xx` todavía se registran con `console.error`. Al incorporar logging estructurado, se debe mantener la redacción de secretos y datos personales.
 7. **CORS y URLs de retorno:** CORS no reemplaza autorización ni protección contra llamadas no navegador. El endpoint de pago usa el header `Origin` para formar `success_url`/`cancel_url`; conviene usar dominios permitidos/configurados, no confiar en un valor entrante.
 8. **Controles operativos no visibles:** no se observan rate limiting, Helmet/CSP, logging estructurado, límites explícitos de JSON, protección anti-abuso de login o políticas de rotación de secretos.
 9. **Configuración obligatoria sin validación temprana:** no hay comprobación central que detenga el arranque con un mensaje claro cuando faltan secretos o URI. Stripe se instancia con `config.stripeSecretKey`.
-10. **Logout parcial en el cliente:** `AuthContext.logout` elimina token de storage y estado, pero no borra explícitamente `api.defaults.headers.common.Authorization`; el header puede quedar configurado hasta una recarga o nuevo token. El servidor seguirá verificando el valor, pero el cliente puede seguir enviándolo.
+10. **Revocación del JWT:** logout elimina el token del almacenamiento del navegador y el header Axios, pero no invalida un JWT copiado antes del cierre de sesión; el backend lo acepta hasta su expiración de dos horas.
 
 ---
 
@@ -618,7 +620,7 @@ Prioridad sugerida: **P0** bloquea seguridad/integridad de una operación; **P1*
 | P0 | Autorizar administración por rol | Implementado: middleware `isAdmin` protege escrituras; el registro público asigna `user`; un script local promueve cuentas existentes. Los tokens mantienen el rol hasta su expiración. |
 | P1 | Validación de servidor | Incorporar esquemas para registro, login, productos y checkout; validar IDs, números finitos/rangos, cantidades positivas, email normalizado y políticas de contraseña. |
 | P1 | Manejo uniforme de errores | Pasar errores Stripe al middleware, filtrar mensajes sensibles en producción y estandarizar respuestas con códigos de error rastreables. |
-| P1 | Mejorar sesión y rehidratación | Agregar endpoint protegido de usuario actual; limpiar header Axios en logout. Evaluar almacenamiento de token en cookie segura según requisitos y amenazas XSS/CSRF. |
+| P1 (implementado) | Mejorar sesión y rehidratación | `GET /api/auth/me` rehidrata el usuario con un JWT válido; token inválido/cuenta inexistente limpia la sesión local; logout elimina el header Axios. Evaluar más adelante cookie segura y defensas CSRF según los requisitos. |
 | P1 | Endurecer configuración y abuso | Validar env al arranque; agregar rate limit para autenticación, Helmet/CSP, límite explícito de JSON, logging estructurado y gestión de secretos en plataforma. |
 | P0 (implementado) | Sincronizar inventario | Descontar el stock dentro de la transacción que confirma el pedido; pagos fallidos/expirados no cambian existencias. Un conflicto de stock se registra para revisión. |
 | P2 | Completar UX de errores/carga | Mostrar estados de carga, error y vacío; manejar fallos de login/registro/pago; deshabilitar doble envío y corregir el menú responsive. |
@@ -681,7 +683,7 @@ Las respuestas siguientes están redactadas para defender lo que efectivamente e
 **Respuesta:** `BrowserRouter` envuelve la app en `frontend/src/main.jsx`; `frontend/src/App.jsx` define las rutas con `Routes` y `Route`. Es navegación de cliente. `frontend/public/_redirects` devuelve `index.html` para que un hosting SPA pueda resolver rutas profundas.
 
 **5. ¿Cómo se comparte el estado de autenticación?**  
-**Respuesta:** `AuthProvider` guarda `user` y `token` en `frontend/src/context/AuthContext.jsx` y expone login, signup y logout. El token se guarda en `localStorage` y se agrega a Axios cuando cambia. No hay endpoint para reconstruir el objeto `user` después de recargar, así que la persistencia de sesión visual es incompleta.
+**Respuesta:** `AuthProvider` guarda el token en `localStorage` y consulta `GET /api/auth/me` al cargar para reconstruir el usuario mientras el JWT sea válido. Si el token no sirve o la cuenta no existe, elimina la credencial. Logout también borra el header Authorization de Axios. El token todavía es accesible al JavaScript del sitio, por lo que existe un riesgo XSS; cambiar a cookies HttpOnly requiere abordar CSRF.
 
 **6. ¿Cómo funciona el carrito y cuáles son sus límites?**  
 **Respuesta:** `CartContext` mantiene un arreglo en `useState`; agrega productos por `_id`, incrementa `qty`, permite quitar y calcula total. No se guarda en servidor ni almacenamiento persistente, no valida stock y se pierde al recargar.

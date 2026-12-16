@@ -20,7 +20,7 @@ El frontend está en [`frontend/`](./frontend/) y el servidor/API en [`backend/`
 ## Funcionalidades principales
 
 - Consulta del catálogo y detalle de productos.
-- Registro e inicio de sesión con token JWT.
+- Registro e inicio de sesión con token JWT y restauración de la sesión vigente al recargar.
 - Carrito de compras mantenido en memoria en el navegador.
 - Creación, edición y eliminación de productos solo para administradores.
 - Inicio de una sesión de Stripe Checkout y páginas de retorno de éxito/cancelación.
@@ -185,6 +185,7 @@ Las rutas del backend están montadas bajo el prefijo `/api`:
 |---|---|---|
 | `POST` | `/api/auth/signup` | Registrar una cuenta. |
 | `POST` | `/api/auth/login` | Iniciar sesión y obtener JWT. |
+| `GET` | `/api/auth/me` | Obtener los datos públicos de la cuenta autenticada; requiere Bearer token. |
 | `GET` | `/api/products` | Consultar productos. |
 | `GET` | `/api/products/:id` | Consultar un producto. |
 | `POST` | `/api/products` | Crear un producto; requiere token de administrador. |

@@ -5,19 +5,54 @@ export const AuthContext = createContext();
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [token, setToken] = useState(localStorage.getItem('token'));
+  const [isLoading, setIsLoading] = useState(() => Boolean(localStorage.getItem('token')));
+  const [authError, setAuthError] = useState(null);
 
   useEffect(() => {
-    if (token) {
-      api.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+    const token = localStorage.getItem('token');
+    if (!token) {
+      delete api.defaults.headers.common.Authorization;
+      setIsLoading(false);
+      return undefined;
     }
-  }, [token]);
+
+    api.defaults.headers.common.Authorization = `Bearer ${token}`;
+    let active = true;
+    const isCurrentSession = () => active && localStorage.getItem('token') === token;
+
+    api.get('/auth/me')
+      .then(({ data }) => {
+        if (isCurrentSession()) setUser(data.user);
+      })
+      .catch((error) => {
+        if (!isCurrentSession()) return;
+
+        setUser(null);
+        if (error.response?.status === 401) {
+          localStorage.removeItem('token');
+          delete api.defaults.headers.common.Authorization;
+          return;
+        }
+
+        console.error('No se pudo verificar la sesión:', error);
+        setAuthError('No se pudo verificar la sesión. Comprueba tu conexión e inténtalo de nuevo.');
+      })
+      .finally(() => {
+        if (isCurrentSession()) setIsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const login = async (email, password) => {
     const { data } = await api.post('/auth/login', { email, password });
-    setToken(data.token);
-    setUser(data.user);
     localStorage.setItem('token', data.token);
+    api.defaults.headers.common.Authorization = `Bearer ${data.token}`;
+    setAuthError(null);
+    setUser(data.user);
+    setIsLoading(false);
   };
 
   const signup = async (name, email, password) => {
@@ -26,12 +61,14 @@ export function AuthProvider({ children }) {
 
   const logout = () => {
     setUser(null);
-    setToken(null);
     localStorage.removeItem('token');
+    delete api.defaults.headers.common.Authorization;
+    setAuthError(null);
+    setIsLoading(false);
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, signup, logout }}>
+    <AuthContext.Provider value={{ user, login, signup, logout, isLoading, authError }}>
       {children}
     </AuthContext.Provider>
   );

@@ -4,7 +4,7 @@ import api from '../services/api';
 import { AuthContext } from '../context/AuthContext';
 
 export default function ProductForm() {
-  const { user } = useContext(AuthContext);
+  const { user, isLoading } = useContext(AuthContext);
   const { id } = useParams();
   const isEdit = Boolean(id);
   const nav = useNavigate();
@@ -29,6 +29,10 @@ export default function ProductForm() {
         .catch(err => console.error(err));
     }
   }, [id, isEdit]);
+
+  if (isLoading) {
+    return <p className="text-center mt-12">Verificando sesión...</p>;
+  }
 
   if (!user) {
     return <p className="text-center text-red-500 mt-12">Acceso denegado</p>;

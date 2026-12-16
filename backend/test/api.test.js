@@ -104,6 +104,46 @@ test('login returns a signed token and public user data', async (context) => {
   });
 });
 
+test('current-user endpoint requires a valid token and returns public user data', async (context) => {
+  const user = {
+    _id: '507f1f77bcf86cd799439011',
+    name: 'Test User',
+    email: 'test@example.com',
+    password: 'must-not-be-returned'
+  };
+  context.mock.method(User, 'findById', async () => user);
+
+  const unauthorized = await send('/api/auth/me');
+  assert.equal(unauthorized.status, 401);
+
+  const invalidToken = await send('/api/auth/me', {
+    headers: { Authorization: 'Bearer invalid-token' }
+  });
+  assert.equal(invalidToken.status, 401);
+
+  const response = await send('/api/auth/me', {
+    headers: { Authorization: `Bearer ${userToken()}` }
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    user: {
+      id: user._id,
+      name: user.name,
+      email: user.email
+    }
+  });
+});
+
+test('current-user endpoint rejects a valid token for a deleted account', async (context) => {
+  context.mock.method(User, 'findById', async () => null);
+
+  const response = await send('/api/auth/me', {
+    headers: { Authorization: `Bearer ${userToken()}` }
+  });
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { message: 'La sesión ya no es válida.' });
+});
+
 test('auth rejects invalid signup and login data with 400', async () => {
   const invalidSignup = await sendJson('/api/auth/signup', {
     name: '   ',
