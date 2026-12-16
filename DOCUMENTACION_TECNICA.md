@@ -156,15 +156,15 @@ El proxy de `frontend/vite.config.js` reenvía `/api` a `http://localhost:5000`,
 
 ### Montaje, rutas y navegación
 
-`frontend/src/main.jsx` usa `React.StrictMode` y `BrowserRouter`. En `frontend/src/App.jsx`, `AuthProvider` envuelve a `CartProvider`; ambos rodean `Header` y las rutas. La aplicación registra `/`, `/products`, `/product/:id`, `/login`, `/signup`, `/profile`, `/checkout`, `/products/new`, `/products/:id/edit`, `/success` y `/cancel`.
+`frontend/src/main.jsx` usa `React.StrictMode` y `BrowserRouter`. En `frontend/src/App.jsx`, `AuthProvider` envuelve a `CartProvider`; ambos rodean `Header` y las rutas. La aplicación registra `/`, `/products`, `/product/:id`, `/login`, `/signup`, `/profile`, `/checkout`, `/products/new`, `/products/:id/edit`, `/success` y `/cancel`; `*` muestra `NotFound` para rutas desconocidas.
 
 No se observa un componente de ruta protegida: rutas de perfil/formulario se pueden abrir directamente, y el formulario solo presenta “Acceso denegado” si el estado React no tiene usuario. La protección real de modificaciones de producto está en el middleware backend, no en el router de React.
 
 ### Estado y componentes reutilizables
 
 - `AuthContext` expone `user`, `login`, `signup`, `logout` e `isLoading`. Mantiene el token en `localStorage`, consulta `/api/auth/me` al iniciar y configura el header Authorization de Axios. Logout elimina token, usuario y header.
-- `CartContext` mantiene `items`, `addToCart`, `removeFromCart` y `total`. Si se añade de nuevo un producto con el mismo `_id`, incrementa su propiedad `qty`.
-- `Header` reutiliza esos contextos y presenta `items.length` como cantidad del carrito. Es un número de líneas de producto distintas, no la suma de cantidades.
+- `CartContext` mantiene `items`, `addToCart`, `removeFromCart`, `total` e `itemCount`. Si se añade de nuevo un producto con el mismo `_id`, incrementa su propiedad `qty`; `itemCount` suma las cantidades.
+- `Header` reutiliza esos contextos y presenta `itemCount` como cantidad de unidades en el carrito.
 - El carrito sigue siendo temporal y se pierde al recargar. Si hay un token guardado, `AuthContext` consulta `GET /api/auth/me` para restaurar el usuario vigente; si el token es inválido o la cuenta ya no existe, limpia token y header. Mientras valida la sesión, expone `isLoading`.
 
 ### Páginas
@@ -197,7 +197,7 @@ Este total sirve para presentar la interfaz, pero no debe ser fuente autoritativ
 
 Se usan utilidades Tailwind directamente en JSX, por ejemplo `grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4` en `frontend/src/pages/Products.jsx`, además de contenedores flexibles y breakpoints en la vista de detalle. La intención es adaptar catálogo y producto a distintos tamaños.
 
-En `frontend/src/components/Header.jsx` el menú de navegación usa `hidden md:flex`, pero la variable `menuOpen` y `setMenuOpen` no controlan ningún botón/renderizado. En consecuencia, los enlaces del nav no aparecen en pantallas pequeñas; el comportamiento móvil del encabezado está incompleto.
+En `frontend/src/components/Header.jsx`, el botón del menú controla la navegación móvil con `aria-expanded` y `aria-controls`. Los enlaces permiten navegación por teclado; Escape cierra el menú y devuelve el foco al botón. La navegación de escritorio permanece visible desde el breakpoint `md`.
 
 ---
 
@@ -623,7 +623,7 @@ Prioridad sugerida: **P0** bloquea seguridad/integridad de una operación; **P1*
 | P1 (implementado) | Mejorar sesión y rehidratación | `GET /api/auth/me` rehidrata el usuario con un JWT válido; token inválido/cuenta inexistente limpia la sesión local; logout elimina el header Axios. Evaluar más adelante cookie segura y defensas CSRF según los requisitos. |
 | P1 | Endurecer configuración y abuso | Validar env al arranque; agregar rate limit para autenticación, Helmet/CSP, límite explícito de JSON, logging estructurado y gestión de secretos en plataforma. |
 | P0 (implementado) | Sincronizar inventario | Descontar el stock dentro de la transacción que confirma el pedido; pagos fallidos/expirados no cambian existencias. Un conflicto de stock se registra para revisión. |
-| P2 | Completar UX de errores/carga | Mostrar estados de carga, error y vacío; manejar fallos de login/registro/pago; deshabilitar doble envío y corregir el menú responsive. |
+| P2 | Completar UX de errores/carga | Mostrar estados de carga, error y vacío; manejar fallos de login/registro/pago y deshabilitar doble envío. |
 | P2 | Persistir carrito | Guardar localmente o asociarlo a usuario en backend; validar siempre con inventario/precios actuales al iniciar pago. |
 | P2 | Escalar catálogo | Añadir paginación, filtros, índices adecuados y límites de consulta; considerar carga de imágenes/CDN en lugar de depender de URL libre. |
 | P2 | Reforzar actualización Mongoose | Usar validadores en actualizaciones, seleccionar campos permitidos (allowlist) y controlar explícitamente campos que puede cambiar el usuario. |
@@ -692,7 +692,7 @@ Las respuestas siguientes están redactadas para defender lo que efectivamente e
 **Respuesta:** `Login` y `SignUp` usan validaciones HTML como `required` y `type=email`; `ProductForm` marca los campos como requeridos y convierte precio/stock a número. No hay un esquema de validación explícito en el servidor, por lo que la validación del navegador no es suficiente para confiar en los datos.
 
 **8. ¿Cómo se adaptan las páginas a móvil?**  
-**Respuesta:** Tailwind utiliza breakpoints en la grilla de productos y en el detalle. El encabezado tiene navegación `hidden md:flex`, pero el estado `menuOpen` no está conectado a un control que abra un menú móvil. Ese componente necesita terminarse para ofrecer navegación en pantallas pequeñas.
+**Respuesta:** Tailwind utiliza breakpoints en la grilla de productos y en el detalle. El encabezado expone un botón accesible para abrir/cerrar la navegación móvil; se puede operar con teclado y Escape devuelve el foco al botón. En escritorio los enlaces aparecen desde `md`.
 
 ### Backend
 

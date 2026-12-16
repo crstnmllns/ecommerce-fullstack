@@ -1,26 +1,54 @@
 import { Link } from 'react-router-dom';
-import { useContext, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import { CartContext } from '../context/CartContext';
 
 export default function Header() {
   const { user, logout, isLoading, authError } = useContext(AuthContext);
-  const { items } = useContext(CartContext);
+  const { itemCount } = useContext(CartContext);
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuButtonRef = useRef(null);
+  const closeMenu = () => setMenuOpen(false);
+
+  const handleMenuKeyDown = (event) => {
+    if (event.key === 'Escape') {
+      closeMenu();
+      menuButtonRef.current?.focus();
+    }
+  };
 
   return (
     <header className="bg-white shadow-md sticky top-0 z-50">
-      <div className="max-w-7xl mx-auto flex items-center justify-between p-4">
-        <Link to="/" className="text-2xl font-bold text-indigo-600 hover:text-indigo-700">
+      <div
+        className="relative max-w-7xl mx-auto flex items-center justify-between p-4"
+        onKeyDown={handleMenuKeyDown}
+      >
+        <Link to="/" onClick={closeMenu} className="text-2xl font-bold text-indigo-600 hover:text-indigo-700">
           Mi Tienda
         </Link>
 
-        <nav className="hidden md:flex space-x-6">
-          <Link to="/products" className="text-gray-700 hover:text-indigo-600">
+        <button
+          ref={menuButtonRef}
+          type="button"
+          className="inline-flex items-center gap-2 rounded-md p-2 text-gray-700 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 md:hidden"
+          aria-label={menuOpen ? 'Cerrar menú de navegación' : 'Abrir menú de navegación'}
+          aria-expanded={menuOpen}
+          aria-controls="primary-navigation"
+          onClick={() => setMenuOpen((isOpen) => !isOpen)}
+        >
+          <span>{menuOpen ? 'Cerrar' : 'Menú'}</span>
+        </button>
+
+        <nav
+          id="primary-navigation"
+          aria-label="Navegación principal"
+          className={`${menuOpen ? 'flex' : 'hidden'} absolute left-0 right-0 top-full z-50 flex-col gap-3 border-t bg-white p-4 shadow-md md:static md:z-auto md:flex md:w-auto md:flex-row md:items-center md:gap-6 md:border-0 md:bg-transparent md:p-0 md:shadow-none`}
+        >
+          <Link to="/products" onClick={closeMenu} className="text-gray-700 hover:text-indigo-600">
             Productos
           </Link>
-          <Link to="/checkout" className="text-gray-700 hover:text-indigo-600">
-            Carrito ({items.length})
+          <Link to="/checkout" onClick={closeMenu} className="text-gray-700 hover:text-indigo-600">
+            Carrito ({itemCount})
           </Link>
           {isLoading ? (
             <span role="status" className="text-gray-500">Verificando sesión...</span>
@@ -30,7 +58,10 @@ export default function Header() {
             <>
               <span className="text-gray-700">Hola, <span className="font-medium">{user.name}</span></span>
               <button
-                onClick={logout}
+                onClick={() => {
+                  logout();
+                  closeMenu();
+                }}
                 className="px-3 py-1 bg-red-500 text-white rounded hover:bg-red-600 transition"
               >
                 Salir
@@ -40,12 +71,14 @@ export default function Header() {
             <>
               <Link
                 to="/login"
+                onClick={closeMenu}
                 className="px-3 py-1 bg-indigo-500 text-white rounded hover:bg-indigo-600 transition"
               >
                 Login
               </Link>
               <Link
                 to="/signup"
+                onClick={closeMenu}
                 className="px-3 py-1 border border-indigo-500 text-indigo-500 rounded hover:bg-indigo-50 transition"
               >
                 Signup
@@ -55,5 +88,5 @@ export default function Header() {
         </nav>
       </div>
     </header>
-);
+  );
 }

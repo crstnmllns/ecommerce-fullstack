@@ -58,7 +58,8 @@
 - `AuthContext` rehydrates from `localStorage` with `GET /api/auth/me`; invalid/missing users clear local credentials. It exposes `isLoading` while validation is pending.
 - `AuthContext.logout()` removes the token and user and deletes the Axios Authorization default.
 - The JWT remains in `localStorage` and is exposed to page JavaScript; treat XSS as a token theft risk. Switching to HttpOnly cookies also requires CSRF defenses.
-- `Header` has an unused `menuOpen` state; the mobile navigation is incomplete.
+- `Header` has an accessible mobile navigation toggle; it closes when a link is selected or Escape is pressed. The cart count uses total item quantities from `CartContext.itemCount`.
+- `App.jsx` includes a `*` fallback that renders `NotFound` for unknown frontend routes.
 - `Success.jsx` verifies persisted payment state through `GET /api/payments/orders/:orderId/status`, polls pending orders, and clears the cart only after `paid`.
 
 ## API contracts
@@ -78,7 +79,7 @@
 - Product price and stock are trusted only after server-side lookup. Browser price/name fields are not checkout inputs.
 - Checkout persists an order with a catalog snapshot and creates a Stripe session linked by `orderId`.
 - The webhook verifies signature, amount/currency, event idempotency and inventory. A paid order with insufficient stock is marked `inventoryStatus: 'conflict'` and requires operational review/refund handling.
-- There is no order-history endpoint or user-current endpoint.
+- There is no order-history endpoint.
 - The frontend has no test/lint script. The backend has a native `node:test` suite.
 - Frontend form errors and loading states are inconsistent; avoid introducing a new notification pattern unless the task requires one.
 - Product form fields are all visually required, but the backend schema permits optional description/imageURL/stock on create.
@@ -118,4 +119,5 @@ There is no root script that starts both applications. There is no frontend test
   - Frontend: `cd frontend && npm run build`.
 - Do not claim a command was run unless it was executed.
 - Update `README.md` or `DOCUMENTACION_TECNICA.md` when architecture, API contracts, environment variables or documented limitations change.
+- When a roadmap task is complete, update its Notion status to `Completado` only after its commit and push succeed; never mark it complete if the push fails.
 - Never commit secrets, credentials or real Stripe/MongoDB values.

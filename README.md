@@ -21,7 +21,8 @@ El frontend está en [`frontend/`](./frontend/) y el servidor/API en [`backend/`
 
 - Consulta del catálogo y detalle de productos.
 - Registro e inicio de sesión con token JWT y restauración de la sesión vigente al recargar.
-- Carrito de compras mantenido en memoria en el navegador.
+- Carrito de compras en memoria con contador por unidades, no por líneas de producto.
+- Navegación móvil accesible y página 404 para rutas desconocidas.
 - Creación, edición y eliminación de productos solo para administradores.
 - Inicio de una sesión de Stripe Checkout y páginas de retorno de éxito/cancelación.
 

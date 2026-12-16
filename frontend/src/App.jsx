@@ -9,6 +9,7 @@ import Profile from './pages/Profile';
 import Checkout from './pages/Checkout';
 import Success from './pages/Success';
 import Cancel from './pages/Cancel';
+import NotFound from './pages/NotFound';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import ProductForm from './pages/ProductForm';
@@ -31,6 +32,7 @@ function App() {
             <Route path="/products/new" element={<ProductForm />} />
             <Route path="/success" element={<Success />} />
             <Route path="/cancel" element={<Cancel />} />
+            <Route path="*" element={<NotFound />} />
           </Routes>
         </div>
       </CartProvider>
