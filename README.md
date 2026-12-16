@@ -32,7 +32,7 @@ El registro público siempre crea cuentas con rol `user`. Las escrituras del cat
 ## Requisitos
 
 - Docker Desktop con Docker Compose para el arranque integrado.
-- Node.js y npm si se ejecutará el proyecto sin Docker.
+- Node.js 22.x y npm si se ejecutará el proyecto sin Docker. La versión mayor está indicada en `.nvmrc` y en `engines` de ambos proyectos.
 - Claves de prueba de Stripe si se desea probar el checkout.
 
 ## Configuración
@@ -139,7 +139,7 @@ Instala y arranca el backend desde una terminal:
 
 ```bash
 cd backend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -147,7 +147,7 @@ En otra terminal, instala y arranca el frontend:
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 

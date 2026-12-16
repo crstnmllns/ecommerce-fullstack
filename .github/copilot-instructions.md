@@ -5,6 +5,7 @@
 - This repository is a Spanish-language full-stack ecommerce demo.
 - `frontend/` is a React 18 SPA built with Vite, React Router, Axios and Tailwind CSS.
 - `backend/` is a Node.js ES-module API built with Express 5 and Mongoose.
+- Use Node.js 22.x for both packages and Docker; `.nvmrc` and `engines` declare the runtime. Both package lockfiles are versioned; use `npm ci` for reproducible installs.
 - MongoDB stores users, products, pending/paid orders and processed Stripe events.
 - The API is mounted under `/api`; frontend calls use `VITE_API_URL`, which must include `/api`.
 - `DOCUMENTACION_TECNICA.md` and `AGENTS.md` are useful maps, but current source code and package manifests are the source of truth when they disagree.

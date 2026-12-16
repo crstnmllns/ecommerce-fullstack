@@ -67,7 +67,7 @@ Las versiones indicadas son los rangos declarados en los manifiestos (`package.j
 | Tecnología | Qué aporta y por qué está aquí | Ubicación/evidencia |
 |---|---|---|
 | JavaScript con módulos ES | Lenguaje del frontend y backend; `import`/`export` permite separar módulos. | `frontend/src/**/*.jsx`; backend declara `"type": "module"` en `backend/package.json`. |
-| Node.js | Entorno de ejecución del servidor. | Scripts `start` y `dev` en `backend/package.json`. |
+| Node.js 22.x | Runtime requerido para desarrollo local y contenedores; `.nvmrc` y `engines` lo mantienen alineado. | `backend/package.json`, `frontend/package.json`, `.nvmrc` y Dockerfiles. |
 | Express `^5.1.0` | Framework HTTP; configura middleware y agrupa endpoints. | `backend/src/server.js`, `backend/src/routes/`. |
 | React `^18.2.0` y React DOM | Construcción de interfaz con componentes y estado. | `frontend/src/App.jsx`, `frontend/src/main.jsx`; dependencias en `frontend/package.json`. |
 | React Router DOM `^6.30.0` | Enrutamiento del lado del cliente sin recargar la aplicación. | `BrowserRouter` en `frontend/src/main.jsx`, rutas en `frontend/src/App.jsx`. |
@@ -509,7 +509,7 @@ El cliente envía `POST`, `PUT` o `DELETE`; `isAuth` verifica JWT y `isAdmin` ex
 
 ### Requisitos
 
-- Node.js y npm compatibles con los paquetes declarados.
+- Node.js 22.x y npm compatibles con los paquetes declarados.
 - Una instancia accesible de MongoDB y su URI.
 - Cuenta/credenciales de Stripe para pagos de prueba o producción.
 - Dos terminales para frontend y backend.
@@ -544,7 +544,7 @@ Desde la raíz del repositorio:
 
 ```bash
 cd backend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -552,7 +552,7 @@ En otra terminal:
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -566,7 +566,9 @@ Scripts declarados:
 | Frontend | `npm run build` | Compila assets de producción a `dist`. |
 | Frontend | `npm run preview` | Sirve localmente el build de Vite. |
 
-No hay scripts raíz para arrancar ambos proyectos en conjunto. El build de frontend es estático y debe desplegarse junto con una API accesible por HTTPS. `frontend/public/_redirects` contiene un fallback a `index.html` para rutas SPA en hosts que soporten ese formato. No se observa manifiesto de despliegue backend, pipeline CI/CD ni receta de contenedores.
+Los lockfiles de ambos proyectos se versionan y `npm ci` instala las versiones fijadas sin resolver nuevas dependencias. Los Dockerfiles usan también `npm ci` con Node 22 para reproducirlas al construir las imágenes.
+
+No hay scripts raíz para arrancar ambos proyectos en conjunto. El build de frontend es estático y debe desplegarse junto con una API accesible por HTTPS. `frontend/public/_redirects` contiene un fallback a `index.html` para rutas SPA en hosts que soporten ese formato. `docker-compose.yml` y los Dockerfiles permiten el arranque local en contenedores; no se observa pipeline CI/CD ni manifiesto de despliegue remoto.
 
 ---
 
