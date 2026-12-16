@@ -199,6 +199,8 @@ Se usan utilidades Tailwind directamente en JSX, por ejemplo `grid-cols-1 sm:gri
 
 En `frontend/src/components/Header.jsx`, el botón del menú controla la navegación móvil con `aria-expanded` y `aria-controls`. Los enlaces permiten navegación por teclado; Escape cierra el menú y devuelve el foco al botón. La navegación de escritorio permanece visible desde el breakpoint `md`.
 
+Los formularios de login, registro y producto usan etiquetas `label` asociadas a sus campos, nombres/autocompletado semánticos cuando corresponde y foco visible. El catálogo adapta sus acciones a una columna en pantallas estrechas y mantiene controles con nombres accesibles que incluyen el producto.
+
 ---
 
 ## 5. Análisis del backend
@@ -624,6 +626,7 @@ Prioridad sugerida: **P0** bloquea seguridad/integridad de una operación; **P1*
 | P1 | Endurecer configuración y abuso | Validar env al arranque; agregar rate limit para autenticación, Helmet/CSP, límite explícito de JSON, logging estructurado y gestión de secretos en plataforma. |
 | P0 (implementado) | Sincronizar inventario | Descontar el stock dentro de la transacción que confirma el pedido; pagos fallidos/expirados no cambian existencias. Un conflicto de stock se registra para revisión. |
 | P2 (implementado) | Estados de carga y error en flujos críticos | Autenticación, catálogo, formularios de producto, CRUD y checkout muestran progreso y errores recuperables; el catálogo tiene estado vacío y el detalle distingue `404` de carga. |
+| P2 (implementado) | Accesibilidad y responsive de flujos críticos | Login, registro y formulario de producto tienen etiquetas asociadas; catálogo y acciones adaptan su layout a móvil, con foco visible y controles con nombre accesible. |
 | P2 | Persistir carrito | Guardar localmente o asociarlo a usuario en backend; validar siempre con inventario/precios actuales al iniciar pago. |
 | P2 | Escalar catálogo | Añadir paginación, filtros, índices adecuados y límites de consulta; considerar carga de imágenes/CDN en lugar de depender de URL libre. |
 | P2 | Reforzar actualización Mongoose | Usar validadores en actualizaciones, seleccionar campos permitidos (allowlist) y controlar explícitamente campos que puede cambiar el usuario. |
@@ -689,10 +692,10 @@ Las respuestas siguientes están redactadas para defender lo que efectivamente e
 **Respuesta:** `CartContext` mantiene un arreglo en `useState`; agrega productos por `_id`, incrementa `qty`, permite quitar y calcula total. No se guarda en servidor ni almacenamiento persistente, no valida stock y se pierde al recargar.
 
 **7. ¿Qué validaciones tienen los formularios?**  
-**Respuesta:** `Login` y `SignUp` usan validaciones HTML como `required` y `type=email`; `ProductForm` marca los campos como requeridos y convierte precio/stock a número. No hay un esquema de validación explícito en el servidor, por lo que la validación del navegador no es suficiente para confiar en los datos.
+**Respuesta:** `Login` y `SignUp` usan etiquetas asociadas, autocompletado semántico y validaciones HTML como `required` y `type=email`; `ProductForm` etiqueta los campos, limita valores numéricos de precio/stock y convierte esos valores antes de enviar. La validación del navegador mejora la experiencia, pero el servidor sigue siendo la autoridad.
 
 **8. ¿Cómo se adaptan las páginas a móvil?**  
-**Respuesta:** Tailwind utiliza breakpoints en la grilla de productos y en el detalle. El encabezado expone un botón accesible para abrir/cerrar la navegación móvil; se puede operar con teclado y Escape devuelve el foco al botón. En escritorio los enlaces aparecen desde `md`.
+**Respuesta:** Tailwind utiliza breakpoints en la grilla, catálogo, formularios y detalle. Las acciones de producto se apilan en pantallas estrechas. El encabezado expone un botón accesible para abrir/cerrar la navegación móvil; se puede operar con teclado y Escape devuelve el foco al botón. En escritorio los enlaces aparecen desde `md`.
 
 ### Backend
 

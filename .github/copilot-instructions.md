@@ -60,6 +60,7 @@
 - The JWT remains in `localStorage` and is exposed to page JavaScript; treat XSS as a token theft risk. Switching to HttpOnly cookies also requires CSRF defenses.
 - `Header` has an accessible mobile navigation toggle; it closes when a link is selected or Escape is pressed. The cart count uses total item quantities from `CartContext.itemCount`.
 - `App.jsx` includes a `*` fallback that renders `NotFound` for unknown frontend routes.
+- Login, signup and product form inputs have associated labels; product catalog actions stack on narrow viewports. Preserve visible keyboard focus and accessible names when extending these flows.
 - `Success.jsx` verifies persisted payment state through `GET /api/payments/orders/:orderId/status`, polls pending orders, and clears the cart only after `paid`.
 
 ## API contracts

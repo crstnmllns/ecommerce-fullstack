@@ -27,42 +27,57 @@ export default function SignUp() {
   };
 
   return (
-    <div className="flex items-center justify-center min-h-[80vh] bg-gray-50">
+    <div className="flex min-h-[80vh] items-center justify-center bg-gray-50 px-4 py-8">
       <form
         onSubmit={submit}
         aria-busy={isSubmitting}
-        className="w-full max-w-md bg-white p-8 rounded-lg shadow-lg space-y-6"
+        className="w-full max-w-md space-y-6 rounded-lg bg-white p-6 shadow-lg sm:p-8"
       >
-        <h2 className="text-2xl font-bold text-center text-indigo-600">Crear Cuenta</h2>
+        <h1 className="text-center text-2xl font-bold text-indigo-600">Crear Cuenta</h1>
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-        <input
-          type="text"
-          placeholder="Nombre completo"
-          value={name}
-          onChange={e => setName(e.target.value)}
-          required
-          className="w-full px-4 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-indigo-300"
-        />
-        <input
-          type="email"
-          placeholder="Correo electrónico"
-          value={email}
-          onChange={e => setEmail(e.target.value)}
-          required
-          className="w-full px-4 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-indigo-300"
-        />
-        <input
-          type="password"
-          placeholder="Contraseña"
-          value={password}
-          onChange={e => setPassword(e.target.value)}
-          required
-          className="w-full px-4 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-indigo-300"
-        />
+        <div className="space-y-2">
+          <label htmlFor="signup-name" className="block font-medium text-gray-700">Nombre completo</label>
+          <input
+            id="signup-name"
+            name="name"
+            type="text"
+            autoComplete="name"
+            value={name}
+            onChange={e => setName(e.target.value)}
+            required
+            className="w-full rounded border px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+          />
+        </div>
+        <div className="space-y-2">
+          <label htmlFor="signup-email" className="block font-medium text-gray-700">Correo electrónico</label>
+          <input
+            id="signup-email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={e => setEmail(e.target.value)}
+            required
+            className="w-full rounded border px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+          />
+        </div>
+        <div className="space-y-2">
+          <label htmlFor="signup-password" className="block font-medium text-gray-700">Contraseña</label>
+          <input
+            id="signup-password"
+            name="password"
+            type="password"
+            autoComplete="new-password"
+            value={password}
+            onChange={e => setPassword(e.target.value)}
+            required
+            className="w-full rounded border px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+          />
+        </div>
         <button
           type="submit"
           disabled={isSubmitting}
-          className="w-full py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700 transition"
+          className="w-full rounded bg-indigo-600 py-2 text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isSubmitting ? 'Creando cuenta...' : 'Registrarse'}
         </button>

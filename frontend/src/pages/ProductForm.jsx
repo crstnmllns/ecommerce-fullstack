@@ -128,24 +128,38 @@ export default function ProductForm() {
     }
   };
 
+  const fieldLabels = {
+    name: 'Nombre',
+    description: 'Descripción',
+    imageURL: 'URL de imagen',
+    price: 'Precio',
+    stock: 'Existencias'
+  };
+
   return (
-    <main className="max-w-md mx-auto mt-12 bg-white p-6 rounded-lg shadow-lg">
-      <h2 className="text-2xl font-bold mb-4 text-indigo-600">
+    <main className="mx-3 mt-8 max-w-md rounded-lg bg-white p-5 shadow-lg sm:mx-auto sm:mt-12 sm:p-6">
+      <h1 className="mb-4 text-2xl font-bold text-indigo-600">
         {isEdit ? 'Editar Producto' : 'Nuevo Producto'}
-      </h2>
+      </h1>
       <form onSubmit={handleSubmit} className="space-y-4">
         {submitError && <p role="alert" className="text-sm text-red-600">{submitError}</p>}
-        {['name','description','imageURL','price','stock'].map(field => (
-          <input
-            key={field}
-            name={field}
-            type={field === 'price' || field === 'stock' ? 'number' : 'text'}
-            placeholder={field.charAt(0).toUpperCase() + field.slice(1)}
-            value={form[field]}
-            onChange={handleChange}
-            required
-            className="w-full px-4 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-indigo-300"
-          />
+        {Object.entries(fieldLabels).map(([field, label]) => (
+          <div key={field} className="space-y-1">
+            <label htmlFor={`product-${field}`} className="block font-medium text-gray-700">
+              {label}
+            </label>
+            <input
+              id={`product-${field}`}
+              name={field}
+              type={field === 'price' || field === 'stock' ? 'number' : 'text'}
+              min={field === 'price' ? 1 : field === 'stock' ? 0 : undefined}
+              step={field === 'price' || field === 'stock' ? 1 : undefined}
+              value={form[field]}
+              onChange={handleChange}
+              required
+              className="w-full rounded border px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+            />
+          </div>
         ))}
         <button
           type="submit"
