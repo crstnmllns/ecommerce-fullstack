@@ -67,7 +67,7 @@ Las versiones indicadas son los rangos declarados en los manifiestos (`package.j
 | Tecnología | Qué aporta y por qué está aquí | Ubicación/evidencia |
 |---|---|---|
 | JavaScript con módulos ES | Lenguaje del frontend y backend; `import`/`export` permite separar módulos. | `frontend/src/**/*.jsx`; backend declara `"type": "module"` en `backend/package.json`. |
-| Node.js 22.x | Runtime requerido para desarrollo local y contenedores; `.nvmrc` y `engines` lo mantienen alineado. | `backend/package.json`, `frontend/package.json`, `.nvmrc` y Dockerfiles. |
+| Node.js 22.13+ (major 22) | Runtime requerido para desarrollo local y contenedores; `.nvmrc` selecciona la major y `engines` declara el mínimo. | `backend/package.json`, `frontend/package.json`, `.nvmrc` y Dockerfiles. |
 | Express `^5.1.0` | Framework HTTP; configura middleware y agrupa endpoints. | `backend/src/server.js`, `backend/src/routes/`. |
 | React `^18.2.0` y React DOM | Construcción de interfaz con componentes y estado. | `frontend/src/App.jsx`, `frontend/src/main.jsx`; dependencias en `frontend/package.json`. |
 | React Router DOM `^6.30.0` | Enrutamiento del lado del cliente sin recargar la aplicación. | `BrowserRouter` en `frontend/src/main.jsx`, rutas en `frontend/src/App.jsx`. |
@@ -509,7 +509,7 @@ El cliente envía `POST`, `PUT` o `DELETE`; `isAuth` verifica JWT y `isAdmin` ex
 
 ### Requisitos
 
-- Node.js 22.x y npm compatibles con los paquetes declarados.
+- Node.js 22.13 o superior dentro de la major 22 y npm compatibles con los paquetes declarados.
 - Una instancia accesible de MongoDB y su URI.
 - Cuenta/credenciales de Stripe para pagos de prueba o producción.
 - Dos terminales para frontend y backend.
@@ -562,13 +562,16 @@ Scripts declarados:
 |---|---|---|
 | Backend | `npm run dev` | Ejecuta `nodemon src/server.js`. |
 | Backend | `npm start` | Ejecuta `node src/server.js`. |
+| Backend | `npm run lint` | Analiza `src/` y `test/` con ESLint. |
+| Backend | `npm test` | Ejecuta las pruebas API aisladas con `node --test`. |
 | Frontend | `npm run dev` | Inicia Vite. |
+| Frontend | `npm run lint` | Analiza `src/` y aplica reglas de React Hooks con ESLint. |
 | Frontend | `npm run build` | Compila assets de producción a `dist`. |
 | Frontend | `npm run preview` | Sirve localmente el build de Vite. |
 
-Los lockfiles de ambos proyectos se versionan y `npm ci` instala las versiones fijadas sin resolver nuevas dependencias. Los Dockerfiles usan también `npm ci` con Node 22 para reproducirlas al construir las imágenes.
+Los lockfiles de ambos proyectos se versionan y `npm ci` instala las versiones fijadas sin resolver nuevas dependencias. Los Dockerfiles usan también `npm ci` con Node 22 para reproducirlas al construir las imágenes; ESLint 10 requiere Node 22.13 o superior.
 
-No hay scripts raíz para arrancar ambos proyectos en conjunto. El build de frontend es estático y debe desplegarse junto con una API accesible por HTTPS. `frontend/public/_redirects` contiene un fallback a `index.html` para rutas SPA en hosts que soporten ese formato. `docker-compose.yml` y los Dockerfiles permiten el arranque local en contenedores; no se observa pipeline CI/CD ni manifiesto de despliegue remoto.
+No hay scripts raíz para arrancar ambos proyectos en conjunto. GitHub Actions ejecuta `npm ci`, lint, pruebas del backend y build del frontend en Pull Requests y pushes a `main`. El typecheck se añadirá junto con la migración de módulos a TypeScript; el pipeline no simula una comprobación de tipos mientras el código siga en JavaScript. El build de frontend es estático y debe desplegarse junto con una API accesible por HTTPS. `frontend/public/_redirects` contiene un fallback a `index.html` para rutas SPA en hosts que soporten ese formato. `docker-compose.yml` y los Dockerfiles permiten el arranque local en contenedores; no se observa configuración de despliegue remoto.
 
 ---
 
@@ -632,7 +635,7 @@ Prioridad sugerida: **P0** bloquea seguridad/integridad de una operación; **P1*
 | P2 | Persistir carrito | Guardar localmente o asociarlo a usuario en backend; validar siempre con inventario/precios actuales al iniciar pago. |
 | P2 | Escalar catálogo | Añadir paginación, filtros, índices adecuados y límites de consulta; considerar carga de imágenes/CDN en lugar de depender de URL libre. |
 | P2 | Reforzar actualización Mongoose | Usar validadores en actualizaciones, seleccionar campos permitidos (allowlist) y controlar explícitamente campos que puede cambiar el usuario. |
-| P3 | Automatizar calidad | Incorporar pruebas unitarias/integración, lint, formato y CI. Cubrir auth, permisos, CRUD, importes y webhook. |
+| P3 (parcialmente implementado) | Automatizar calidad | CI por Pull Request y lint implementados; ampliar las pruebas y evaluar formato automático. El typecheck se añadirá con la migración a TypeScript. |
 | P3 | Mejorar mantenibilidad | Añadir `README` de instalación y `.env.example` sin secretos; documentar contratos API y scripts raíz para desarrollo coordinado. |
 | P3 | Revisar dependencias | `@stripe/react-stripe-js` aparece declarada pero no se usa; mantener dependencias solo si la integración futura la requiere. |
 
