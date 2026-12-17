@@ -4,11 +4,28 @@ import { CartContext } from '../context/CartContext';
 import { loadStripe } from '@stripe/stripe-js';
 import api from '../services/api';
 import { getApiErrorMessage } from '../utils/getApiErrorMessage';
+import type { CheckoutRequest, CheckoutResponse } from '../types/api';
 
-const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY);
+interface CartItem {
+  _id: string;
+  name: string;
+  price: number;
+  qty: number;
+}
+
+interface CartContextValue {
+  items: CartItem[];
+  total: number;
+  removeFromCart: (id: string) => void;
+}
+
+const publishableKey = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY;
+const stripePromise = publishableKey
+  ? loadStripe(publishableKey)
+  : Promise.resolve(null);
 
 export default function Checkout() {
-  const { items, total, removeFromCart } = useContext(CartContext);
+  const { items, total, removeFromCart } = useContext(CartContext) as CartContextValue;
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState('');
 
@@ -21,12 +38,16 @@ export default function Checkout() {
       const stripe = await stripePromise;
       if (!stripe) throw new Error('Stripe no está disponible.');
 
-      const { data } = await api.post('/payments/create-checkout-session', {
+      const request: CheckoutRequest = {
         items: items.map(item => ({
           productId: item._id,
           quantity: item.qty || 1
         }))
-      });
+      };
+      const { data } = await api.post<CheckoutResponse>(
+        '/payments/create-checkout-session',
+        request
+      );
       sessionStorage.setItem('pendingOrderId', data.orderId);
       orderIdStored = true;
 

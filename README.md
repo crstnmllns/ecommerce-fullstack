@@ -165,13 +165,13 @@ Las pruebas del backend simulan los modelos de MongoDB para no tocar la base loc
 | `backend/` | `npm start` | Inicia el servidor con Node.js. |
 | `backend/` | `npm run lint` | Analiza el código backend con ESLint. |
 | `backend/` | `npm test` | Ejecuta pruebas API aisladas con el runner nativo de Node.js; no requiere una base de datos. |
+| `backend/` | `npm run typecheck` | Verifica estrictamente los módulos backend migrados a TypeScript. |
 | `backend/` | `npm run admin:grant -- <email> --confirm-email=<mismo-email>` | Promueve una cuenta existente a administradora mediante acceso local a MongoDB. |
 | `frontend/` | `npm run dev` | Inicia el servidor de desarrollo de Vite. |
 | `frontend/` | `npm run lint` | Analiza el código del frontend y las reglas de React Hooks con ESLint. |
 | `frontend/` | `npm run build` | Genera el build de producción del frontend. |
+| `frontend/` | `npm run typecheck` | Verifica estrictamente los módulos frontend migrados a TypeScript. |
 | `frontend/` | `npm run preview` | Previsualiza localmente el build generado. |
-
-GitHub Actions ejecuta lint, pruebas del backend y build del frontend en cada Pull Request y en cada push a `main`. El typecheck se incorporará cuando la migración a TypeScript añada módulos y configuración de tipos.
 
 ### Otorgar rol de administrador
 
