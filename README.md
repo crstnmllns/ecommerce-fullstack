@@ -32,7 +32,7 @@ El registro público siempre crea cuentas con rol `user`. Las escrituras del cat
 ## Requisitos
 
 - Docker Desktop con Docker Compose para el arranque integrado.
-- Node.js 22.x y npm si se ejecutará el proyecto sin Docker. La versión mayor está indicada en `.nvmrc` y en `engines` de ambos proyectos.
+- Node.js 22.13 o superior dentro de la major 22 y npm si se ejecutará el proyecto sin Docker. `.nvmrc` selecciona la major 22 y `engines` declara el mínimo requerido en ambos proyectos.
 - Claves de prueba de Stripe si se desea probar el checkout.
 
 ## Configuración
@@ -163,11 +163,15 @@ Las pruebas del backend simulan los modelos de MongoDB para no tocar la base loc
 |---|---|---|
 | `backend/` | `npm run dev` | Inicia el servidor con Nodemon para desarrollo. |
 | `backend/` | `npm start` | Inicia el servidor con Node.js. |
+| `backend/` | `npm run lint` | Analiza el código backend con ESLint. |
 | `backend/` | `npm test` | Ejecuta pruebas API aisladas con el runner nativo de Node.js; no requiere una base de datos. |
 | `backend/` | `npm run admin:grant -- <email> --confirm-email=<mismo-email>` | Promueve una cuenta existente a administradora mediante acceso local a MongoDB. |
 | `frontend/` | `npm run dev` | Inicia el servidor de desarrollo de Vite. |
+| `frontend/` | `npm run lint` | Analiza el código del frontend y las reglas de React Hooks con ESLint. |
 | `frontend/` | `npm run build` | Genera el build de producción del frontend. |
 | `frontend/` | `npm run preview` | Previsualiza localmente el build generado. |
+
+GitHub Actions ejecuta lint, pruebas del backend y build del frontend en cada Pull Request y en cada push a `main`. El typecheck se incorporará cuando la migración a TypeScript añada módulos y configuración de tipos.
 
 ### Otorgar rol de administrador
 

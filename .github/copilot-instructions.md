@@ -5,7 +5,7 @@
 - This repository is a Spanish-language full-stack ecommerce demo.
 - `frontend/` is a React 18 SPA built with Vite, React Router, Axios and Tailwind CSS.
 - `backend/` is a Node.js ES-module API built with Express 5 and Mongoose.
-- Use Node.js 22.x for both packages and Docker; `.nvmrc` and `engines` declare the runtime. Both package lockfiles are versioned; use `npm ci` for reproducible installs.
+- Use Node.js 22.13+ within major 22 for both packages and Docker; `.nvmrc` selects major 22 and package `engines` declare the minimum. Both package lockfiles are versioned; use `npm ci` for reproducible installs.
 - MongoDB stores users, products, pending/paid orders and processed Stripe events.
 - The API is mounted under `/api`; frontend calls use `VITE_API_URL`, which must include `/api`.
 - `DOCUMENTACION_TECNICA.md` and `AGENTS.md` are useful maps, but current source code and package manifests are the source of truth when they disagree.
@@ -82,7 +82,8 @@
 - Checkout persists an order with a catalog snapshot and creates a Stripe session linked by `orderId`.
 - The webhook verifies signature, amount/currency, event idempotency and inventory. A paid order with insufficient stock is marked `inventoryStatus: 'conflict'` and requires operational review/refund handling.
 - There is no order-history endpoint.
-- The frontend has no test/lint script. The backend has a native `node:test` suite.
+- Both packages have an ESLint script. The backend has a native `node:test` suite; the frontend has no test script.
+- GitHub Actions runs lint, backend tests and the frontend production build on pull requests and pushes to `main`. Typechecking will be added with the TypeScript migration.
 - Auth forms, catalog, product detail/form, CRUD and checkout show inline loading/error states; catalog and checkout also handle empty states. API messages use the shared `getApiErrorMessage` helper. Preserve these patterns when extending the flows.
 - Product form fields are all visually required, but the backend schema permits optional description/imageURL/stock on create.
 - `@stripe/react-stripe-js` is declared but the current checkout uses `@stripe/stripe-js` directly.
@@ -102,13 +103,15 @@ Run package commands from their respective directories:
 
 - Backend development: `npm run dev`
 - Backend production-style start: `npm start`
+- Backend lint: `npm run lint`
 - Backend tests: `npm test`
 - Backend admin promotion: `npm run admin:grant -- <email> --confirm-email=<email>`
 - Frontend development: `npm run dev`
+- Frontend lint: `npm run lint`
 - Frontend production build: `npm run build`
 - Frontend preview: `npm run preview`
 
-There is no root script that starts both applications. There is no frontend test/lint script.
+There is no root script that starts both applications or frontend test script.
 
 ## Change workflow
 

@@ -5,13 +5,14 @@
   "license": "MIT",
   "type": "module",
   "engines": {
-    "node": ">=22 <23"
+    "node": ">=22.13 <23"
   },
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "test": "node --test",
-    "admin:grant": "node scripts/grant-admin.js"
+    "admin:grant": "node scripts/grant-admin.js",
+    "lint": "eslint src test"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",
@@ -24,6 +25,9 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
     "nodemon": "^3.1.10"
   }
 }
