@@ -83,7 +83,7 @@
 - The webhook verifies signature, amount/currency, event idempotency and inventory. A paid order with insufficient stock is marked `inventoryStatus: 'conflict'` and requires operational review/refund handling.
 - There is no order-history endpoint.
 - Both packages have an ESLint script. The backend has a native `node:test` suite; the frontend has no test script.
-- GitHub Actions runs lint, backend tests and the frontend production build on pull requests and pushes to `main`. Typechecking will be added with the TypeScript migration.
+- GitHub Actions runs lint, typechecking for migrated modules, backend tests and the frontend production build on pull requests and pushes to `main`.
 - Auth forms, catalog, product detail/form, CRUD and checkout show inline loading/error states; catalog and checkout also handle empty states. API messages use the shared `getApiErrorMessage` helper. Preserve these patterns when extending the flows.
 - Product form fields are all visually required, but the backend schema permits optional description/imageURL/stock on create.
 - `@stripe/react-stripe-js` is declared but the current checkout uses `@stripe/stripe-js` directly.

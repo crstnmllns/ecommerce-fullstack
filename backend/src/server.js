@@ -6,7 +6,7 @@ import paymentRoutes from './routes/payments.js';
 import stripeWebhookRoutes from './routes/stripeWebhook.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { HttpError } from './errors/HttpError.js';
-import { config, validateConfig } from './config/config.js';
+import { config, validateConfig } from './config/config.ts';
 import { connectDB, isDatabaseReady } from './config/db.js';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';

@@ -564,9 +564,11 @@ Scripts declarados:
 | Backend | `npm start` | Ejecuta `node src/server.js`. |
 | Backend | `npm run lint` | Analiza `src/` y `test/` con ESLint. |
 | Backend | `npm test` | Ejecuta las pruebas API aisladas con `node --test`. |
+| Backend | `npm run typecheck` | Verifica los módulos migrados a TypeScript. |
 | Frontend | `npm run dev` | Inicia Vite. |
 | Frontend | `npm run lint` | Analiza `src/` y aplica reglas de React Hooks con ESLint. |
 | Frontend | `npm run build` | Compila assets de producción a `dist`. |
+| Frontend | `npm run typecheck` | Verifica los módulos migrados a TypeScript. |
 | Frontend | `npm run preview` | Sirve localmente el build de Vite. |
 
 Los lockfiles de ambos proyectos se versionan y `npm ci` instala las versiones fijadas sin resolver nuevas dependencias. Los Dockerfiles usan también `npm ci` con Node 22 para reproducirlas al construir las imágenes; ESLint 10 requiere Node 22.13 o superior.
@@ -574,6 +576,8 @@ Los lockfiles de ambos proyectos se versionan y `npm ci` instala las versiones f
 No hay scripts raíz para arrancar ambos proyectos en conjunto. GitHub Actions ejecuta `npm ci`, lint, pruebas del backend y build del frontend en Pull Requests y pushes a `main`. El typecheck se añadirá junto con la migración de módulos a TypeScript; el pipeline no simula una comprobación de tipos mientras el código siga en JavaScript.
 
 El frontend desplegado usa `VITE_API_URL` con la base pública del backend, siempre incluyendo `/api`. El backend admite orígenes adicionales con `CORS_ALLOWED_ORIGINS` y puede permitir previews de Netlify mediante `CORS_ALLOW_NETLIFY_PREVIEWS=true`. Las variables `VITE_*` son visibles en el navegador y no deben contener secretos.
+
+La migración a TypeScript es gradual. Los contratos compartidos del frontend están en `frontend/src/types/api.ts`; el cliente HTTP, la utilidad de errores y el checkout usan módulos `.ts`/`.tsx` con comprobación estricta. En el backend, `backend/src/types/api.ts` y `backend/src/config/config.ts` definen y verifican los tipos centrales de configuración. El resto permanece en JavaScript hasta migrarlo por módulos.
 
 Staging y producción deben usar bases MongoDB, secretos JWT/Stripe y servicios de API separados. El rollback consiste en redesplegar el commit conocido y verificar `/health/ready` antes de aceptar tráfico. El webhook Stripe de cada entorno debe apuntar a `/api/payments/webhook` del backend correspondiente.
 

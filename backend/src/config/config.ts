@@ -2,7 +2,9 @@
 import dotenv from 'dotenv';
 dotenv.config();
 
-export const config = {
+import type { AppConfig } from '../types/api.ts';
+
+export const config: AppConfig = {
   port: process.env.PORT === undefined ? 5000 : Number(process.env.PORT),
   mongoUri: process.env.MONGO_URI,
   jwtSecret: process.env.JWT_SECRET,

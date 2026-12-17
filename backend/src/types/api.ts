@@ -1,0 +1,8 @@
+export interface AppConfig {
+  port: number;
+  mongoUri: string | undefined;
+  jwtSecret: string | undefined;
+  stripeSecretKey: string | undefined;
+  stripeWebhookSecret: string | undefined;
+  corsAllowedOrigins: string | undefined;
+}
