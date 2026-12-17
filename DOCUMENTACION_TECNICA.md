@@ -571,7 +571,13 @@ Scripts declarados:
 
 Los lockfiles de ambos proyectos se versionan y `npm ci` instala las versiones fijadas sin resolver nuevas dependencias. Los Dockerfiles usan también `npm ci` con Node 22 para reproducirlas al construir las imágenes; ESLint 10 requiere Node 22.13 o superior.
 
-No hay scripts raíz para arrancar ambos proyectos en conjunto. GitHub Actions ejecuta `npm ci`, lint, pruebas del backend y build del frontend en Pull Requests y pushes a `main`. El typecheck se añadirá junto con la migración de módulos a TypeScript; el pipeline no simula una comprobación de tipos mientras el código siga en JavaScript. El build de frontend es estático y debe desplegarse junto con una API accesible por HTTPS. `frontend/public/_redirects` contiene un fallback a `index.html` para rutas SPA en hosts que soporten ese formato. `docker-compose.yml` y los Dockerfiles permiten el arranque local en contenedores; no se observa configuración de despliegue remoto.
+No hay scripts raíz para arrancar ambos proyectos en conjunto. GitHub Actions ejecuta `npm ci`, lint, pruebas del backend y build del frontend en Pull Requests y pushes a `main`. El typecheck se añadirá junto con la migración de módulos a TypeScript; el pipeline no simula una comprobación de tipos mientras el código siga en JavaScript.
+
+El frontend desplegado usa `VITE_API_URL` con la base pública del backend, siempre incluyendo `/api`. El backend admite orígenes adicionales con `CORS_ALLOWED_ORIGINS` y puede permitir previews de Netlify mediante `CORS_ALLOW_NETLIFY_PREVIEWS=true`. Las variables `VITE_*` son visibles en el navegador y no deben contener secretos.
+
+Staging y producción deben usar bases MongoDB, secretos JWT/Stripe y servicios de API separados. El rollback consiste en redesplegar el commit conocido y verificar `/health/ready` antes de aceptar tráfico. El webhook Stripe de cada entorno debe apuntar a `/api/payments/webhook` del backend correspondiente.
+
+El build de frontend es estático y debe desplegarse junto con una API accesible por HTTPS. `frontend/public/_redirects` contiene un fallback a `index.html` para rutas SPA en hosts que soporten ese formato. `docker-compose.yml` y los Dockerfiles permiten el arranque local en contenedores.
 
 ---
 
