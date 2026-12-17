@@ -215,4 +215,24 @@ El checkout consulta nombre, precio y stock actuales en MongoDB. No recibe preci
 
 ## Notas de despliegue
 
-El frontend puede compilarse con `npm run build` desde `frontend/`. El repositorio no incluye una guía integral ni configuración de despliegue del backend. Para otro entorno, configura `VITE_API_URL`, las variables del backend, el dominio permitido por CORS en [`backend/src/server.js`](./backend/src/server.js) y el fallback para rutas SPA en el hosting del frontend. No incluyas secretos en el bundle del frontend ni en el repositorio.
+El frontend puede compilarse con `npm run build` desde `frontend/`. Para otro entorno, configura `VITE_API_URL` y el fallback de rutas SPA en el hosting del frontend.
+
+### Entornos de staging y producción
+
+Mantén dos conjuntos separados de configuración y secretos:
+
+| Entorno | Frontend | Backend | MongoDB | Secrets |
+|---|---|---|---|---|
+| Staging | Netlify Deploy Preview o branch dedicada | Servicio separada en Railway/otro proveedor | Base o cluster separado de staging | Variables distintas en ese entorno |
+| Producción | `https://e-full-stack.netlify.app` | Servicio de producción con dominio público HTTPS | Base o cluster separado de producción | Variables protegidas fuera del repositorio |
+
+El backend acepta orígenes adicionales mediante `CORS_ALLOWED_ORIGINS`, separados por comas. Para los previews de Netlify del sitio `e-full-stack`, activa `CORS_ALLOW_NETLIFY_PREVIEWS=true`. Ejemplo:
+
+```dotenv
+CORS_ALLOWED_ORIGINS=https://staging.e-full-stack.example,https://e-full-stack.netlify.app
+CORS_ALLOW_NETLIFY_PREVIEWS=true
+```
+
+Configura `VITE_API_URL` en Netlify con la base pública del backend, siempre incluyendo `/api`. Los valores `VITE_*` quedan visibles en el navegador; nunca coloques claves privadas.
+
+Para rollback, conserva el commit publicado y vuelve a desplegar ese commit desde Netlify/Railway. No apuntes staging ni producción a la misma base MongoDB. Stripe requiere claves y secretos propios por entorno y sus webhooks deben apuntar a `/api/payments/webhook` del backend correspondiente.

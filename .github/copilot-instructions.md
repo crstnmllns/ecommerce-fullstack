@@ -126,3 +126,4 @@ There is no root script that starts both applications or frontend test script.
 - Update `README.md` or `DOCUMENTACION_TECNICA.md` when architecture, API contracts, environment variables or documented limitations change.
 - When a roadmap task is complete, update its Notion status to `Completado` only after its commit and push succeed; never mark it complete if the push fails.
 - Never commit secrets, credentials or real Stripe/MongoDB values.
+- For deployment environments, keep staging and production MongoDB databases, JWT/Stripe secrets and API/frontend origins separate. CORS uses `CORS_ALLOWED_ORIGINS`; Netlify previews are enabled only with `CORS_ALLOW_NETLIFY_PREVIEWS=true`.

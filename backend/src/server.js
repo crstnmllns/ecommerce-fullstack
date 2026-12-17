@@ -13,14 +13,27 @@ import path from 'node:path';
 
 export const app = express();
 
-const allowedOrigins = [
+const defaultAllowedOrigins = [
   'http://localhost:5173',
   'https://e-full-stack.netlify.app'
 ];
 
+const configuredAllowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || '')
+  .split(',')
+  .map(origin => origin.trim())
+  .filter(Boolean);
+
+export const allowedOrigins = new Set([
+  ...defaultAllowedOrigins,
+  ...configuredAllowedOrigins
+]);
+
 app.use(cors({
   origin: (origin, callback) => {
-    if (!origin || allowedOrigins.includes(origin)) {
+    const isNetlifyPreview = process.env.CORS_ALLOW_NETLIFY_PREVIEWS === 'true'
+      && /^https:\/\/deploy-preview-\d+--e-full-stack\.netlify\.app$/.test(origin || '');
+
+    if (!origin || allowedOrigins.has(origin) || isNetlifyPreview) {
       callback(null, true);
     } else {
       callback(new Error('Not allowed by CORS'));

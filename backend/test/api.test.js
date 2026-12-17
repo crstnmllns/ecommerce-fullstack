@@ -7,6 +7,8 @@ import mongoose from 'mongoose';
 process.env.JWT_SECRET = 'api-tests-only-secret';
 process.env.STRIPE_SECRET_KEY = 'sk_test_api_tests_key';
 process.env.STRIPE_WEBHOOK_SECRET = 'whsec_api_tests_secret';
+process.env.CORS_ALLOWED_ORIGINS = 'https://staging.e-full-stack.example';
+process.env.CORS_ALLOW_NETLIFY_PREVIEWS = 'true';
 
 const [
   { app }, { default: User }, { default: Product }, { default: Order },
@@ -45,6 +47,36 @@ const sendJson = (path, body, options = {}) => send(path, {
   method: options.method || 'POST',
   headers: { 'Content-Type': 'application/json', ...options.headers },
   body: JSON.stringify(body)
+});
+
+test('CORS accepts configured origins and Netlify deploy previews', async () => {
+  const preflightHeaders = {
+    Origin: 'https://staging.e-full-stack.example',
+    'Access-Control-Request-Method': 'POST',
+    'Access-Control-Request-Headers': 'content-type'
+  };
+  const configured = await send('/api/auth/signup', {
+    method: 'OPTIONS',
+    headers: preflightHeaders
+  });
+  assert.equal(configured.status, 204);
+  assert.equal(
+    configured.headers.get('access-control-allow-origin'),
+    'https://staging.e-full-stack.example'
+  );
+
+  const preview = await send('/api/auth/signup', {
+    method: 'OPTIONS',
+    headers: {
+      ...preflightHeaders,
+      Origin: 'https://deploy-preview-42--e-full-stack.netlify.app'
+    }
+  });
+  assert.equal(preview.status, 204);
+  assert.equal(
+    preview.headers.get('access-control-allow-origin'),
+    'https://deploy-preview-42--e-full-stack.netlify.app'
+  );
 });
 
 const userToken = () => jwt.sign(

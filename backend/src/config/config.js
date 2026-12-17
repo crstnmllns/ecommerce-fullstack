@@ -7,7 +7,8 @@ export const config = {
   mongoUri: process.env.MONGO_URI,
   jwtSecret: process.env.JWT_SECRET,
   stripeSecretKey: process.env.STRIPE_SECRET_KEY,
-  stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET
+  stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
+  corsAllowedOrigins: process.env.CORS_ALLOWED_ORIGINS
 };
 
 export const validateConfig = (environment = process.env) => {
