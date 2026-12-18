@@ -1,8 +1,13 @@
 import { useState, useEffect, useContext } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import api from '../services/api';
 import { AuthContext } from '../context/AuthContext';
 import { getApiErrorMessage } from '../utils/getApiErrorMessage';
+import { Button } from '../components/ui/Button';
+import { Card, CardContent } from '../components/ui/Card';
+import { Input } from '../components/ui/Input';
+import { Label } from '../components/ui/Label';
+import StatusState from '../components/StatusState';
 
 export default function ProductForm() {
   const { user, isLoading } = useContext(AuthContext);
@@ -65,38 +70,47 @@ export default function ProductForm() {
   }, [id, isEdit, reloadKey]);
 
   if (isLoading) {
-    return <p className="text-center mt-12">Verificando sesión...</p>;
+    return <StatusState eyebrow="Cuenta" title="Verificando sesión..." />;
   }
 
   if (!user) {
-    return <p className="text-center text-red-500 mt-12">Acceso denegado</p>;
+    return (
+      <StatusState
+        eyebrow="Cuenta"
+        title="Acceso denegado"
+        description="Debes iniciar sesión con una cuenta administradora."
+        tone="danger"
+        actionLabel="Iniciar sesión"
+        actionTo="/login"
+      />
+    );
   }
 
   if (isLoadingProduct) {
-    return <p role="status" className="text-center mt-12">Cargando producto...</p>;
+    return <StatusState eyebrow="Catálogo" title="Cargando producto..." />;
   }
 
   if (isNotFound) {
     return (
-      <main className="mx-auto mt-12 max-w-xl space-y-4 text-center">
-        <h1 className="text-2xl font-bold">Producto no encontrado</h1>
-        <Link to="/products" className="text-indigo-600 underline">Volver al catálogo</Link>
-      </main>
+      <StatusState
+        eyebrow="Producto"
+        title="Producto no encontrado"
+        actionLabel="Volver al catálogo"
+        actionTo="/products"
+      />
     );
   }
 
   if (loadError) {
     return (
-      <main className="mx-auto mt-12 max-w-xl space-y-4 text-center">
-        <p role="alert" className="text-red-600">{loadError}</p>
-        <button
-          type="button"
-          onClick={() => setReloadKey((key) => key + 1)}
-          className="rounded bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700"
-        >
-          Reintentar
-        </button>
-      </main>
+      <StatusState
+        eyebrow="Error"
+        title="No se pudo cargar"
+        description={loadError}
+        tone="danger"
+        actionLabel="Reintentar"
+        onAction={() => setReloadKey((key) => key + 1)}
+      />
     );
   }
 
@@ -137,18 +151,21 @@ export default function ProductForm() {
   };
 
   return (
-    <main className="mx-3 mt-8 max-w-md rounded-lg bg-white p-5 shadow-lg sm:mx-auto sm:mt-12 sm:p-6">
-      <h1 className="mb-4 text-2xl font-bold text-indigo-600">
+    <main className="ui-container flex-1 py-10 sm:py-14">
+      <Card className="mx-auto max-w-2xl">
+        <CardContent className="p-6 sm:p-8">
+      <p className="mb-3 text-xs font-bold uppercase tracking-[0.18em] text-brand-700">
+        {isEdit ? 'Administración' : 'Nuevo ingreso'}
+      </p>
+      <h1 className="ui-page-heading text-3xl">
         {isEdit ? 'Editar Producto' : 'Nuevo Producto'}
       </h1>
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="mt-7 space-y-5">
         {submitError && <p role="alert" className="text-sm text-red-600">{submitError}</p>}
         {Object.entries(fieldLabels).map(([field, label]) => (
           <div key={field} className="space-y-1">
-            <label htmlFor={`product-${field}`} className="block font-medium text-gray-700">
-              {label}
-            </label>
-            <input
+            <Label htmlFor={`product-${field}`}>{label}</Label>
+            <Input
               id={`product-${field}`}
               name={field}
               type={field === 'price' || field === 'stock' ? 'number' : 'text'}
@@ -157,18 +174,19 @@ export default function ProductForm() {
               value={form[field]}
               onChange={handleChange}
               required
-              className="w-full rounded border px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-300"
             />
           </div>
         ))}
-        <button
+        <Button
           type="submit"
           disabled={isSubmitting}
-          className="w-full py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700 transition"
+          className="w-full"
         >
           {isSubmitting ? 'Guardando...' : isEdit ? 'Guardar Cambios' : 'Crear Producto'}
-        </button>
+        </Button>
       </form>
+        </CardContent>
+      </Card>
     </main>
   );
 }

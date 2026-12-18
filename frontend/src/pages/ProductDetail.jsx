@@ -4,6 +4,8 @@ import api from '../services/api';
 import { CartContext } from '../context/CartContext';
 import { AuthContext } from '../context/AuthContext';
 import { getApiErrorMessage } from '../utils/getApiErrorMessage';
+import { Button } from '../components/ui/Button';
+import StatusState from '../components/StatusState';
 
 export default function ProductDetail() {
   const { id } = useParams();
@@ -62,79 +64,82 @@ export default function ProductDetail() {
   };
 
   if (isLoading) {
-    return <p role="status" className="text-center mt-20">Cargando producto...</p>;
+    return <StatusState eyebrow="Producto" title="Cargando producto..." description="Estamos preparando los detalles." tone="neutral" />;
   }
 
   if (isNotFound) {
     return (
-      <main className="mx-auto mt-12 max-w-xl space-y-4 text-center">
-        <h1 className="text-2xl font-bold">Producto no encontrado</h1>
-        <p className="text-gray-600">El producto ya no está disponible.</p>
-        <Link to="/products" className="text-indigo-600 underline">Volver al catálogo</Link>
-      </main>
+      <StatusState
+        eyebrow="404"
+        title="Producto no encontrado"
+        description="El producto ya no está disponible."
+        actionLabel="Volver al catálogo"
+        actionTo="/products"
+      />
     );
   }
 
   if (loadError || !prod) {
     return (
-      <main className="mx-auto mt-12 max-w-xl space-y-4 text-center">
-        <p role="alert" className="text-red-600">
-          {loadError || 'No se pudo cargar el producto.'}
-        </p>
-        <button
-          type="button"
-          onClick={() => setReloadKey((key) => key + 1)}
-          className="rounded bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700"
-        >
-          Reintentar
-        </button>
-        <div>
-          <Link to="/products" className="text-indigo-600 underline">Volver al catálogo</Link>
-        </div>
-      </main>
+      <StatusState
+        eyebrow="Error"
+        title="No se pudo cargar"
+        description={loadError || 'No se pudo cargar el producto.'}
+        tone="danger"
+        actionLabel="Reintentar"
+        onAction={() => setReloadKey((key) => key + 1)}
+      />
     );
   }
 
   return (
-    <main className="max-w-4xl mx-auto p-6 flex flex-col lg:flex-row gap-8">
-      <div className="flex-1">
+    <main className="ui-container flex-1 py-8 sm:py-12">
+      <Link to="/products" className="mb-6 inline-flex text-sm font-semibold text-ink-500 hover:text-brand-700">
+        ← Volver al catálogo
+      </Link>
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(320px,.85fr)] lg:items-start">
+      <div className="overflow-hidden rounded-card border border-slate-200 bg-slate-100">
         <img
           src={prod.imageURL}
           alt={prod.name}
-          className="w-full h-auto rounded-lg shadow-lg object-cover"
+          className="aspect-[4/5] h-full w-full object-cover"
         />
       </div>
-      <div className="flex-1 flex flex-col">
-        <h2 className="text-3xl font-bold text-gray-800 mb-4">{prod.name}</h2>
-        <p className="text-gray-700 mb-6 flex-1">{prod.description}</p>
-        <p className="text-2xl font-semibold text-indigo-600 mb-6">
+      <section className="lg:sticky lg:top-24">
+        <p className="mb-3 text-xs font-bold uppercase tracking-[0.18em] text-brand-700">Producto</p>
+        <h1 className="text-3xl font-black tracking-tight text-ink-900 sm:text-4xl">{prod.name}</h1>
+        {prod.description && <p className="mt-5 leading-7 text-ink-500">{prod.description}</p>}
+        <p className="mt-7 text-3xl font-black tracking-tight text-ink-900">
           ${prod.price.toLocaleString()}
         </p>
-        {actionError && <p role="alert" className="mb-4 text-red-600">{actionError}</p>}
-        <button
+        {actionError && <p role="alert" className="mt-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{actionError}</p>}
+        <Button
+          type="button"
           onClick={() => addToCart(prod)}
-          className="px-5 py-3 bg-indigo-600 text-white rounded-lg shadow hover:bg-indigo-700 transition mb-4"
+          className="mt-6 w-full"
         >
           Añadir al carrito
-        </button>
+        </Button>
 
         {user && (
-          <div className="flex space-x-4">
+          <div className="mt-3 grid grid-cols-2 gap-3">
             <Link
               to={`/products/${prod._id}/edit`}
-              className="flex-1 px-5 py-3 bg-yellow-400 text-white rounded-lg hover:bg-yellow-500 transition text-center"
+              className="ui-button-secondary"
             >
               Editar
             </Link>
-            <button
+            <Button
+              type="button"
+              variant="outline"
               onClick={handleDelete}
               disabled={isDeleting}
-              className="flex-1 px-5 py-3 bg-red-500 text-white rounded-lg hover:bg-red-600 transition disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isDeleting ? 'Eliminando...' : 'Eliminar'}
-            </button>
+            </Button>
           </div>
         )}
+      </section>
       </div>
     </main>
   );

@@ -2,6 +2,7 @@ import { useContext, useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import api from '../services/api';
 import { CartContext } from '../context/CartContext';
+import StatusState from '../components/StatusState';
 
 const PENDING_ORDER_KEY = 'pendingOrderId';
 
@@ -75,44 +76,68 @@ export default function Success() {
   }, [location.search, clearCart]);
 
   if (view.state === 'loading') {
-    return <p className="text-center mt-12">Consultando el estado del pago...</p>;
+    return (
+      <StatusState
+        eyebrow="Pago"
+        title="Consultando el estado"
+        description="Estamos verificando la confirmación de tu pago."
+      />
+    );
   }
 
   if (view.state === 'pending') {
     return (
-      <div className="max-w-lg mx-auto mt-12 p-6 bg-yellow-100 text-yellow-900 rounded">
-        <h1 className="text-2xl font-bold mb-4">Pago pendiente</h1>
-        <p>Stripe todavía está confirmando el pago. Esta página seguirá comprobando el estado.</p>
-      </div>
+      <StatusState
+        eyebrow="Pago"
+        title="Pago pendiente"
+        description="Stripe todavía está confirmando el pago. Esta página seguirá comprobando el estado."
+        tone="warning"
+        actionLabel="Volver al carrito"
+        actionTo="/checkout"
+      />
     );
   }
 
   if (view.state === 'paid') {
     return (
-      <div className="max-w-lg mx-auto mt-12 p-6 bg-green-100 text-green-900 rounded">
-        <h1 className="text-2xl font-bold mb-4">Pago confirmado</h1>
+      <StatusState
+        eyebrow="Pago confirmado"
+        title="Compra completada"
+        description={view.inventoryStatus === 'conflict'
+          ? 'El pago fue confirmado, pero el pedido requiere revisión de inventario.'
+          : 'Tu pago fue confirmado correctamente.'}
+        tone="success"
+        actionLabel="Seguir comprando"
+        actionTo="/products"
+      >
         {view.inventoryStatus === 'conflict' ? (
-          <p>El pago fue confirmado, pero el pedido requiere revisión de inventario.</p>
-        ) : (
-          <p>Tu pago fue confirmado correctamente.</p>
-        )}
-      </div>
+          <p className="mt-5 text-sm font-semibold text-amber-800">Contacto operativo pendiente</p>
+        ) : null}
+      </StatusState>
     );
   }
 
   if (view.state === 'failed') {
     return (
-      <div className="max-w-lg mx-auto mt-12 p-6 bg-red-100 text-red-900 rounded">
-        <h1 className="text-2xl font-bold mb-4">Pago no confirmado</h1>
-        <p>El pago falló o expiró. Puedes volver al carrito e intentarlo nuevamente.</p>
-      </div>
+      <StatusState
+        eyebrow="Pago"
+        title="Pago no confirmado"
+        description="El pago falló o expiró. Puedes volver al carrito e intentarlo nuevamente."
+        tone="danger"
+        actionLabel="Volver al carrito"
+        actionTo="/checkout"
+      />
     );
   }
 
   return (
-    <div className="max-w-lg mx-auto mt-12 p-6 bg-red-100 text-red-900 rounded">
-      <h1 className="text-2xl font-bold mb-4">No se pudo verificar el pago</h1>
-      <p>{view.message}</p>
-    </div>
+    <StatusState
+      eyebrow="Pago"
+      title="No se pudo verificar el pago"
+      description={view.message}
+      tone="danger"
+      actionLabel="Volver al carrito"
+      actionTo="/checkout"
+    />
   );
 }

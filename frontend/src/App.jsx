@@ -13,13 +13,14 @@ import NotFound from './pages/NotFound';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import ProductForm from './pages/ProductForm';
+import StoreFooter from './components/StoreFooter';
 
 function App() {
   return (
     <AuthProvider>
       <CartProvider>
         <Header />
-        <div className="min-h-[calc(100vh-4rem)]">
+        <div className="flex min-h-[calc(100vh-4rem)] flex-col">
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/products" element={<Products />} />
@@ -34,6 +35,7 @@ function App() {
             <Route path="/cancel" element={<Cancel />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
+          <StoreFooter />
         </div>
       </CartProvider>
     </AuthProvider>
