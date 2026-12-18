@@ -18,12 +18,16 @@ export default function Header() {
   };
 
   return (
-    <header className="bg-white shadow-md sticky top-0 z-50">
+    <header className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/95 shadow-sm backdrop-blur">
       <div
-        className="relative max-w-7xl mx-auto flex items-center justify-between p-4"
+        className="ui-container relative flex min-h-16 items-center justify-between"
         onKeyDown={handleMenuKeyDown}
       >
-        <Link to="/" onClick={closeMenu} className="text-2xl font-bold text-indigo-600 hover:text-indigo-700">
+        <Link
+          to="/"
+          onClick={closeMenu}
+          className="text-xl font-bold tracking-tight text-brand-700 hover:text-brand-950"
+        >
           Mi Tienda
         </Link>
 

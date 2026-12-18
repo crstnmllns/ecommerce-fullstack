@@ -1,18 +1,28 @@
 import { Link } from 'react-router-dom';
+import SectionHeading from '../components/SectionHeading';
 
 export default function Home() {
   return (
-    <main className="flex flex-col items-center justify-center h-[80vh] bg-gradient-to-br from-indigo-100 to-white">
-      <h1 className="text-5xl font-extrabold text-indigo-600 mb-6">Bienvenido a Mi Tienda</h1>
-      <p className="text-gray-600 mb-8 text-center max-w-xl">
-        Explora nuestra increíble selección de productos y disfruta de una experiencia de compra rápida y segura.
-      </p>
-      <Link
-        to="/products"
-        className="px-6 py-3 bg-indigo-600 text-white rounded-lg shadow hover:bg-indigo-700 transition"
-      >
-        Ver Productos
-      </Link>
+    <main className="ui-container flex min-h-[calc(100vh-4rem)] items-center py-12 sm:py-16">
+      <section className="relative mx-auto w-full overflow-hidden rounded-[2rem] border border-brand-100 bg-white px-6 py-16 shadow-float sm:px-10 lg:px-16">
+        <div
+          aria-hidden="true"
+          className="absolute -right-20 -top-20 h-64 w-64 rounded-full bg-brand-100/70 blur-3xl"
+        />
+        <div className="relative">
+          <SectionHeading
+            align="center"
+            eyebrow="Compra fácil y segura"
+            title="Bienvenido a Mi Tienda"
+            description="Explora una selección de productos y disfruta de una experiencia de compra clara, rápida y segura."
+          />
+          <div className="mt-8 flex justify-center">
+            <Link to="/products" className="ui-button-primary">
+              Ver productos
+            </Link>
+          </div>
+        </div>
+      </section>
     </main>
   );
 }

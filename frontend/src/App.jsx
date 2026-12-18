@@ -19,7 +19,7 @@ function App() {
     <AuthProvider>
       <CartProvider>
         <Header />
-        <div className="container mx-auto p-4">
+        <div className="min-h-[calc(100vh-4rem)]">
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/products" element={<Products />} />
