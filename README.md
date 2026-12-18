@@ -174,6 +174,21 @@ Las pruebas del backend simulan los modelos de MongoDB para no tocar la base loc
 | `frontend/` | `npm run typecheck` | Verifica estrictamente los módulos frontend migrados a TypeScript. |
 | `frontend/` | `npm run preview` | Previsualiza localmente el build generado. |
 
+### Componentes visuales con Tailwind y shadcn/ui
+
+El frontend usa Tailwind CSS 3 junto con componentes locales inspirados en shadcn/ui. Los componentes se mantienen dentro de `frontend/src/components/ui/` y reutilizan `frontend/src/lib/utils.ts` para combinar clases sin conflictos.
+
+- `Button`: variantes `default`, `secondary`, `outline` y `ghost`.
+- `Card`, `CardHeader` y `CardContent`: superficies reutilizables para formularios y contenido.
+- `Input`: campo textual consistente con estados de foco y deshabilitado.
+- `Label`: etiqueta accesible asociable a controles mediante `htmlFor`.
+
+`frontend/components.json` conserva la configuración local del ecosistema shadcn. El alias `@/` apunta a `frontend/src` en Vite y TypeScript.
+
+Login y registro son los componentes piloto migrados. Los formularios mantienen labels asociados, `aria-busy`, mensajes de error y estados de carga existentes.
+
+v0 puede usarse externamente para generar propuestas de React/Tailwind, pero su salida debe revisarse y adaptarse manualmente antes de incorporarla. No se debe copiar código que introduzca Tailwind u otra biblioteca incompatible o que genere claves secretas. Los cambios generados deben pasar lint, typecheck y build.
+
 ### Otorgar rol de administrador
 
 Primero registra la cuenta que administrarás. Luego, desde `backend/`, ejecuta el comando con el email exacto dos veces para confirmar la cuenta objetivo:
