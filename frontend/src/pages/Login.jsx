@@ -2,6 +2,10 @@ import { useState, useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import { useNavigate, Link } from 'react-router-dom';
 import { getApiErrorMessage } from '../utils/getApiErrorMessage';
+import { Button } from '../components/ui/Button';
+import { Card, CardContent, CardHeader } from '../components/ui/Card';
+import { Input } from '../components/ui/Input';
+import { Label } from '../components/ui/Label';
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -26,54 +30,50 @@ export default function Login() {
   };
 
   return (
-    <div className="flex min-h-[80vh] items-center justify-center bg-gray-50 px-4 py-8">
-      <form
-        onSubmit={submit}
-        aria-busy={isSubmitting}
-        className="w-full max-w-md space-y-6 rounded-lg bg-white p-6 shadow-lg sm:p-8"
-      >
-        <h1 className="text-center text-2xl font-bold text-indigo-600">Iniciar Sesión</h1>
-        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-        <div className="space-y-2">
-          <label htmlFor="login-email" className="block font-medium text-gray-700">Correo electrónico</label>
-          <input
-            id="login-email"
-            name="email"
-            type="email"
-            autoComplete="email"
-            value={email}
-            onChange={e => setEmail(e.target.value)}
-            required
-            className="w-full rounded border px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-300"
-          />
-        </div>
-        <div className="space-y-2">
-          <label htmlFor="login-password" className="block font-medium text-gray-700">Contraseña</label>
-          <input
-            id="login-password"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={e => setPassword(e.target.value)}
-            required
-            className="w-full rounded border px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-300"
-          />
-        </div>
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="w-full rounded bg-indigo-600 py-2 text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {isSubmitting ? 'Ingresando...' : 'Entrar'}
-        </button>
-        <p className="text-center text-gray-600">
-          ¿No tienes cuenta?{' '}
-          <Link to="/signup" className="text-indigo-600 hover:underline">
-            Regístrate
-          </Link>
-        </p>
-      </form>
+    <div className="ui-container flex min-h-[80vh] items-center justify-center py-8">
+      <Card className="w-full max-w-md">
+        <CardHeader>
+          <h1 className="text-center text-2xl font-bold text-brand-700">Iniciar Sesión</h1>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={submit} aria-busy={isSubmitting} className="space-y-5">
+            {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+            <div className="space-y-2">
+              <Label htmlFor="login-email">Correo electrónico</Label>
+              <Input
+                id="login-email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={e => setEmail(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="login-password">Contraseña</Label>
+              <Input
+                id="login-password"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                required
+              />
+            </div>
+            <Button type="submit" className="w-full" disabled={isSubmitting}>
+              {isSubmitting ? 'Ingresando...' : 'Entrar'}
+            </Button>
+            <p className="text-center text-gray-600">
+              ¿No tienes cuenta?{' '}
+              <Link to="/signup" className="text-brand-700 hover:underline">
+                Regístrate
+              </Link>
+            </p>
+          </form>
+        </CardContent>
+      </Card>
     </div>
   );
 }
