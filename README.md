@@ -14,6 +14,7 @@ Aplicación web de comercio electrónico construida con React y Node.js. Incluye
 | Base de datos | MongoDB con Mongoose 8. |
 | Autenticación | JSON Web Token (JWT) y bcryptjs para el hash de contraseñas. |
 | Pagos | Stripe Checkout mediante Stripe Node y Stripe.js. |
+| Diseño frontend | Tailwind CSS 3 con tokens visuales reutilizables y componentes piloto. |
 
 El frontend está en [`frontend/`](./frontend/) y el servidor/API en [`backend/`](./backend/). Sus dependencias y scripts se declaran de forma independiente en [`frontend/package.json`](./frontend/package.json) y [`backend/package.json`](./backend/package.json).
 
