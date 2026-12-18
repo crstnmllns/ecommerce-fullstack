@@ -4,6 +4,10 @@ import api from '../services/api';
 import { CartContext } from '../context/CartContext';
 import { AuthContext } from '../context/AuthContext';
 import { getApiErrorMessage } from '../utils/getApiErrorMessage';
+import { useNavigate } from 'react-router-dom';
+import ProductCard from '../components/ProductCard';
+import SectionHeading from '../components/SectionHeading';
+import { Button } from '../components/ui/Button';
 
 export default function Products() {
   const [list, setList] = useState([]);
@@ -13,6 +17,7 @@ export default function Products() {
   const [isDeleting, setIsDeleting] = useState(false);
   const { addToCart } = useContext(CartContext);
   const { user } = useContext(AuthContext);
+  const navigate = useNavigate();
 
   const loadProducts = useCallback(async () => {
     setIsLoading(true);
@@ -46,90 +51,62 @@ export default function Products() {
   };
 
   return (
-    <main className="mx-auto max-w-7xl px-3 py-5 sm:p-6">
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-2xl font-bold text-gray-800 sm:text-3xl">Nuestros Productos</h1>
+    <main className="flex-1">
+      <div className="ui-container py-10 sm:py-14">
+      <div className="mb-8 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+        <SectionHeading
+          eyebrow="Colección"
+          title="Nuestros Productos"
+          description="Selecciona tu próximo producto y agrégalo al carrito."
+        />
 
         {user && (
           <Link
             to="/products/new"
-            className="w-full rounded bg-green-600 px-4 py-2 text-center text-white transition hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 sm:w-auto"
+            className="ui-button-primary w-full sm:w-auto"
           >
             Crear Producto
           </Link>
         )}
       </div>
 
-      {actionError && <p role="alert" className="mb-4 text-red-600">{actionError}</p>}
+      {actionError && <p role="alert" className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{actionError}</p>}
       {isLoading ? (
-        <p role="status" className="text-center text-gray-600">Cargando productos...</p>
+        <div role="status" className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <div key={index} className="h-96 animate-pulse rounded-card bg-slate-100" />
+          ))}
+        </div>
       ) : loadError ? (
-        <div className="space-y-3 text-center">
-          <p role="alert" className="text-red-600">{loadError}</p>
-          <button
+        <div className="ui-card mx-auto max-w-xl space-y-4 p-8 text-center">
+          <p role="alert" className="text-red-700">{loadError}</p>
+          <Button
             type="button"
             onClick={loadProducts}
-            className="rounded bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700"
           >
             Reintentar
-          </button>
+          </Button>
         </div>
       ) : list.length === 0 ? (
-        <p role="status" className="text-center text-gray-600">No hay productos disponibles por ahora.</p>
+        <div className="ui-card mx-auto max-w-xl p-10 text-center">
+          <p role="status" className="text-ink-500">No hay productos disponibles por ahora.</p>
+        </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-8 lg:grid-cols-3 xl:grid-cols-4">
           {list.map(p => (
-            <div
+            <ProductCard
               key={p._id}
-              className="bg-white rounded-lg shadow hover:shadow-lg transition flex flex-col"
-            >
-              <Link to={`/product/${p._id}`} aria-label={`Ver ${p.name}`}>
-                <div
-                  className="h-48 bg-cover bg-center rounded-t-lg"
-                  style={{ backgroundImage: `url(${p.imageURL})` }}
-                />
-              </Link>
-              <div className="p-4 flex-1 flex flex-col">
-                <h2 className="text-xl font-semibold text-gray-800 mb-2">{p.name}</h2>
-                <p className="text-gray-600 mb-4 flex-1">${p.price.toLocaleString()}</p>
-                <div className="mt-auto flex flex-col gap-2 sm:flex-row">
-                  <button
-                    onClick={() => addToCart(p)}
-                    aria-label={`Añadir ${p.name} al carrito`}
-                    className="flex-1 rounded bg-indigo-600 px-4 py-2 text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
-                  >
-                    Añadir al carrito
-                  </button>
-                  <Link
-                    to={`/product/${p._id}`}
-                    className="flex-1 rounded border border-indigo-600 px-4 py-2 text-center text-indigo-600 transition hover:bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
-                  >
-                    Ver detalle
-                  </Link>
-                </div>
-
-                {user && (
-                  <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-                    <Link
-                      to={`/products/${p._id}/edit`}
-                      className="flex-1 px-3 py-1 bg-yellow-400 text-white rounded hover:bg-yellow-500 transition text-center"
-                    >
-                      Editar
-                    </Link>
-                    <button
-                      onClick={() => handleDelete(p._id)}
-                      disabled={isDeleting}
-                      className="flex-1 px-3 py-1 bg-red-500 text-white rounded hover:bg-red-600 transition disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      {isDeleting ? 'Eliminando...' : 'Eliminar'}
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
+              product={p}
+              onAdd={addToCart}
+              canManage={Boolean(user)}
+              isDeleting={isDeleting}
+              onEdit={() => navigate(`/products/${p._id}/edit`)}
+              onDelete={() => handleDelete(p._id)}
+            />
           ))}
         </div>
       )}
+      </div>
     </main>
   );
 }

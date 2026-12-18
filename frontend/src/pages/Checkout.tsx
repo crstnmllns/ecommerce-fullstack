@@ -5,6 +5,8 @@ import { loadStripe } from '@stripe/stripe-js';
 import api from '../services/api';
 import { getApiErrorMessage } from '../utils/getApiErrorMessage';
 import type { CheckoutRequest, CheckoutResponse } from '../types/api';
+import { Button } from '../components/ui/Button';
+import { Card, CardContent } from '../components/ui/Card';
 
 interface CartItem {
   _id: string;
@@ -68,50 +70,60 @@ export default function Checkout() {
   };
 
   return (
-    <main className="max-w-lg mx-auto mt-12 space-y-6" aria-busy={isProcessing}>
-      <h1 className="text-2xl font-bold text-center text-indigo-600">Checkout</h1>
-      {error && <p role="alert" className="text-center text-red-600">{error}</p>}
+    <main className="ui-container flex-1 py-10 sm:py-14" aria-busy={isProcessing}>
+      <div className="mb-8">
+        <p className="mb-3 text-xs font-bold uppercase tracking-[0.18em] text-brand-700">Compra segura</p>
+        <h1 className="ui-page-heading">Tu carrito</h1>
+      </div>
+      {error && <p role="alert" className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 
       {items.length === 0 ? (
-        <div className="space-y-4 text-center">
-          <p role="status" className="text-gray-600">Tu carrito está vacío.</p>
-          <Link to="/products" className="text-indigo-600 underline">Ir al catálogo</Link>
-        </div>
+        <Card className="mx-auto max-w-xl p-10 text-center">
+          <p role="status" className="text-ink-500">Tu carrito está vacío.</p>
+          <Link to="/products" className="ui-button-primary mt-6">Ir al catálogo</Link>
+        </Card>
       ) : (
-        <>
-          <ul className="space-y-4">
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <Card>
+          <CardContent className="divide-y divide-slate-100 p-0">
+          <ul>
             {items.map(i => (
-              <li key={i._id} className="flex items-center justify-between">
-                <div>
-                  <span className="font-medium">{i.name}</span> x{i.qty}
+              <li key={i._id} className="flex items-center justify-between gap-4 px-5 py-5 sm:px-6">
+                <div className="min-w-0">
+                  <p className="truncate font-bold text-ink-900">{i.name}</p>
+                  <p className="mt-1 text-sm text-ink-500">Cantidad: {i.qty}</p>
                 </div>
-                <div className="flex items-center space-x-4">
-                  <span>${(i.price * i.qty).toLocaleString()}</span>
-                  <button
+                <div className="flex shrink-0 items-center gap-4">
+                  <span className="font-bold">${(i.price * i.qty).toLocaleString()}</span>
+                  <Button
                     type="button"
+                    variant="ghost"
                     onClick={() => removeFromCart(i._id)}
-                    className="text-red-500 hover:text-red-700 transition"
                   >
                     Quitar
-                  </button>
+                  </Button>
                 </div>
               </li>
             ))}
-            <li className="flex justify-between font-semibold pt-4 border-t">
-              <span>Total:</span>
-              <span>${total.toLocaleString()}</span>
-            </li>
           </ul>
-
-          <button
+          </CardContent>
+          </Card>
+          <aside className="h-fit rounded-card border border-slate-200 bg-white p-6 shadow-card lg:sticky lg:top-24">
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-ink-500">Resumen</p>
+            <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-5">
+              <span className="font-semibold text-ink-700">Total</span>
+              <span className="text-2xl font-black">${total.toLocaleString()}</span>
+            </div>
+          <Button
             type="button"
             onClick={handleCheckout}
-            className="w-full py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700 transition disabled:cursor-not-allowed disabled:opacity-60"
+            className="mt-6 w-full"
             disabled={isProcessing}
           >
             {isProcessing ? 'Conectando con el pago...' : 'Proceder al pago'}
-          </button>
-        </>
+          </Button>
+          </aside>
+        </div>
       )}
     </main>
   );
