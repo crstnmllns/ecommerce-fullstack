@@ -6,7 +6,8 @@ import { HttpError } from '../errors/HttpError.js';
 const toPublicUser = (user) => ({
   id: user._id,
   name: user.name,
-  email: user.email
+  email: user.email,
+  role: user.role
 });
 
 export const signupService = async ({ name, email, password }) => {

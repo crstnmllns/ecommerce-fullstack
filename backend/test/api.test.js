@@ -132,7 +132,8 @@ test('login returns a signed token and public user data', async (context) => {
   assert.deepEqual(body.user, {
     id: user._id,
     name: user.name,
-    email: user.email
+    email: user.email,
+    role: user.role
   });
 });
 
@@ -141,6 +142,7 @@ test('current-user endpoint requires a valid token and returns public user data'
     _id: '507f1f77bcf86cd799439011',
     name: 'Test User',
     email: 'test@example.com',
+    role: 'user',
     password: 'must-not-be-returned'
   };
   context.mock.method(User, 'findById', async () => user);
@@ -161,7 +163,8 @@ test('current-user endpoint requires a valid token and returns public user data'
     user: {
       id: user._id,
       name: user.name,
-      email: user.email
+      email: user.email,
+      role: user.role
     }
   });
 });
@@ -174,6 +177,16 @@ test('current-user endpoint rejects a valid token for a deleted account', async 
   });
   assert.equal(response.status, 401);
   assert.deepEqual(await response.json(), { message: 'La sesión ya no es válida.' });
+});
+
+test('admin dashboard routes require authentication and the admin role', async () => {
+  const unauthorized = await send('/api/admin/dashboard/summary');
+  assert.equal(unauthorized.status, 401);
+
+  const forbidden = await send('/api/admin/dashboard/summary', {
+    headers: { Authorization: `Bearer ${userToken()}` }
+  });
+  assert.equal(forbidden.status, 403);
 });
 
 test('auth rejects invalid signup and login data with 400', async () => {
@@ -628,6 +641,52 @@ test('Stripe webhook verifies the signature and changes a matching pending order
   assert.equal(order.inventoryStatus, 'committed');
   assert.equal(orderUpdates, 1);
   assert.equal(records.get('evt_payment_completed_1').status, 'processed');
+});
+
+test('refund webhook updates a real order once and keeps refund state consistent', async (context) => {
+  const order = {
+    _id: '507f1f77bcf86cd799439011',
+    totalAmount: 10000,
+    stripePaymentIntentId: 'pi_refund_1',
+    status: 'paid',
+    paymentStatus: 'succeeded',
+    refundStatus: 'none',
+    refundedAmount: 0
+  };
+  const eventRecords = new Map();
+
+  context.mock.method(Order, 'findOne', async () => order);
+  context.mock.method(Order, 'updateOne', async (_query, update) => {
+    Object.assign(order, update.$set);
+  });
+  context.mock.method(StripeEvent, 'findOne', async ({ eventId }) => eventRecords.get(eventId) || null);
+  context.mock.method(StripeEvent, 'create', async ([record]) => {
+    eventRecords.set(record.eventId, { ...record });
+  });
+  context.mock.method(StripeEvent, 'updateOne', async ({ eventId }, update) => {
+    Object.assign(eventRecords.get(eventId), update.$set);
+  });
+
+  const event = webhookEvent({
+    id: 'evt_charge_refunded_1',
+    type: 'charge.refunded',
+    data: { object: {
+      id: 'ch_refunded_1',
+      payment_intent: 'pi_refund_1',
+      amount_refunded: 2500
+    } }
+  });
+  const result = await processStripeWebhook(Buffer.from('{}'), 'test-signature', {
+    stripeClient: fakeStripeClient(event),
+    webhookSecret: 'whsec_api_tests_secret',
+    runInTransaction: runInTestTransaction
+  });
+
+  assert.deepEqual(result, { received: true, processed: true });
+  assert.equal(order.refundedAmount, 2500);
+  assert.equal(order.refundStatus, 'partial');
+  assert.equal(order.paymentStatus, 'partially_refunded');
+  assert.equal(eventRecords.get('evt_charge_refunded_1').status, 'processed');
 });
 
 test('Stripe webhook rejects an invalid signature and does not change an order', async () => {

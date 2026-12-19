@@ -19,6 +19,7 @@ export const loginSchema = z.object({
 const productFields = {
   name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(2000),
+  category: z.string().trim().min(1).max(100),
   price: z.number().int().positive(),
   imageURL: z.string().trim().max(2048),
   stock: z.number().int().nonnegative()
@@ -27,6 +28,7 @@ const productFields = {
 export const createProductSchema = z.strictObject({
   name: productFields.name,
   description: productFields.description.optional(),
+  category: productFields.category.optional(),
   price: productFields.price,
   imageURL: productFields.imageURL.optional(),
   stock: productFields.stock.optional()
@@ -35,6 +37,7 @@ export const createProductSchema = z.strictObject({
 export const updateProductSchema = z.strictObject({
   name: productFields.name.optional(),
   description: productFields.description.optional(),
+  category: productFields.category.optional(),
   price: productFields.price.optional(),
   imageURL: productFields.imageURL.optional(),
   stock: productFields.stock.optional()

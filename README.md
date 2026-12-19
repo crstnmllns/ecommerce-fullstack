@@ -15,6 +15,7 @@ Aplicación web de comercio electrónico construida con React y Node.js. Incluye
 | Autenticación | JSON Web Token (JWT) y bcryptjs para el hash de contraseñas. |
 | Pagos | Stripe Checkout mediante Stripe Node y Stripe.js. |
 | Interfaz | React, Tailwind CSS, componentes locales reutilizables y diseño responsive. |
+| Administración | Dashboard independiente bajo `/admin`, protegido por JWT y rol `admin`. |
 | Diseño frontend | Tailwind CSS 3 con tokens visuales reutilizables y componentes piloto. |
 
 El frontend está en [`frontend/`](./frontend/) y el servidor/API en [`backend/`](./backend/). Sus dependencias y scripts se declaran de forma independiente en [`frontend/package.json`](./frontend/package.json) y [`backend/package.json`](./backend/package.json).
@@ -174,6 +175,22 @@ Las pruebas del backend simulan los modelos de MongoDB para no tocar la base loc
 | `frontend/` | `npm run build` | Genera el build de producción del frontend. |
 | `frontend/` | `npm run typecheck` | Verifica estrictamente los módulos frontend migrados a TypeScript. |
 | `frontend/` | `npm run preview` | Previsualiza localmente el build generado. |
+
+### Dashboard administrativo
+
+El dashboard está disponible en `/admin` y requiere una cuenta autenticada con rol `admin`.
+
+- Resumen: ingresos netos/brutos, reembolsos, órdenes pagadas, ticket promedio y clientes.
+- Órdenes: filtros por fecha y estado con paginación.
+- Clientes: nuevos, recurrentes y rendimiento por usuario registrado.
+- Productos: ventas y categorías por datos reales de los pedidos.
+- Pagos: estado de sesión, PaymentIntent, reembolsos y importes.
+- Reportes: exportación CSV de órdenes filtradas.
+- Stripe: sincronización histórica desde `POST /api/admin/payments/sync-historical`.
+
+No se generan ventas, clientes ni pedidos ficticios. El dashboard muestra estados vacíos hasta que existan datos reales en MongoDB o la sincronización encuentre órdenes reales de Stripe.
+
+Las rutas administrativas se protegen en el frontend y, especialmente, en el backend con `isAuth` e `isAdmin`. Variables sensibles como `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `JWT_SECRET` y `MONGO_URI` deben configurarse fuera del repositorio.
 
 ### Componentes visuales con Tailwind y shadcn/ui
 

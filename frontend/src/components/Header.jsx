@@ -61,6 +61,15 @@ export default function Header() {
           ) : user ? (
             <>
               <span className="text-sm text-ink-700">Hola, <span className="font-semibold">{user.name}</span></span>
+              {user.role === 'admin' && (
+                <Link
+                  to="/admin"
+                  onClick={closeMenu}
+                  className="rounded-lg border border-brand-200 px-3 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50"
+                >
+                  Admin
+                </Link>
+              )}
               <button
                 onClick={() => {
                   logout();

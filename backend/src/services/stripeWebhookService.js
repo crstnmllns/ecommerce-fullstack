@@ -29,6 +29,114 @@ const getTransition = (event) => {
   return null;
 };
 
+const FINANCIAL_EVENT_TYPES = new Set([
+  'payment_intent.succeeded',
+  'payment_intent.payment_failed',
+  'payment_intent.canceled',
+  'charge.refunded',
+  'charge.updated',
+  'refund.created',
+  'refund.updated',
+  'refund.failed'
+]);
+
+const findOrderForFinancialEvent = async (event, orderModel) => {
+  const object = event.data.object;
+  const orderId = object.metadata?.orderId;
+  const paymentIntentId = object.payment_intent
+    || object.metadata?.paymentIntentId
+    || (object.id?.startsWith('pi_') ? object.id : null);
+  const chargeId = object.charge;
+
+  if (mongoose.Types.ObjectId.isValid(orderId)) {
+    const order = await orderModel.findById(orderId);
+    if (order) return order;
+  }
+
+  if (paymentIntentId) {
+    const order = await orderModel.findOne({ stripePaymentIntentId: paymentIntentId });
+    if (order) return order;
+  }
+
+  if (object.sessionId) {
+    const order = await orderModel.findOne({ stripeSessionId: object.sessionId });
+    if (order) return order;
+  }
+
+  if (chargeId) {
+    const order = await orderModel.findOne({ stripePaymentIntentId: chargeId });
+    if (order) return order;
+  }
+
+  return null;
+};
+
+const processFinancialEvent = async ({
+  event,
+  orderModel,
+  eventModel,
+  runInTransaction
+}) => {
+  const order = await findOrderForFinancialEvent(event, orderModel);
+  if (!order) return { received: true, ignored: true };
+
+  await runInTransaction(async (mongoSession) => {
+    const previousEvent = await eventModel.findOne({ eventId: event.id }, null, { session: mongoSession });
+    if (previousEvent?.status === 'processed') return;
+
+    if (!previousEvent) {
+      await eventModel.create([{
+        eventId: event.id,
+        eventType: event.type,
+        orderId: order._id,
+        status: 'processing'
+      }], { session: mongoSession });
+    }
+
+    const object = event.data.object;
+    const updates = { lastStripeEventAt: new Date() };
+    if (event.type === 'payment_intent.succeeded') {
+      updates.paymentStatus = 'succeeded';
+    } else if (event.type === 'payment_intent.payment_failed') {
+      updates.paymentStatus = 'failed';
+    } else if (event.type === 'payment_intent.canceled') {
+      updates.paymentStatus = 'canceled';
+    } else if (event.type.startsWith('refund.') || event.type === 'charge.refunded' || event.type === 'charge.updated') {
+      const refundedAmount = Number(
+        object.amount_refunded
+        ?? object.amount
+        ?? order.refundedAmount
+        ?? 0
+      );
+      updates.refundedAmount = refundedAmount;
+      if (refundedAmount <= 0) {
+        updates.refundStatus = 'none';
+        updates.paymentStatus = order.status === 'paid' ? 'succeeded' : order.status;
+      } else if (refundedAmount >= order.totalAmount) {
+        updates.refundStatus = 'refunded';
+        updates.paymentStatus = 'refunded';
+        updates.status = 'paid';
+      } else {
+        updates.refundStatus = 'partial';
+        updates.paymentStatus = 'partially_refunded';
+      }
+    }
+
+    await orderModel.updateOne(
+      { _id: order._id },
+      { $set: updates },
+      { session: mongoSession }
+    );
+    await eventModel.updateOne(
+      { eventId: event.id },
+      { $set: { status: 'processed', processedAt: new Date() } },
+      { session: mongoSession }
+    );
+  });
+
+  return { received: true, processed: true };
+};
+
 const getOrderId = (session) => session.metadata?.orderId || session.client_reference_id;
 
 class InventoryUnavailableError extends Error {
@@ -60,7 +168,13 @@ const persistInventoryConflict = async ({ event, orderId, session, orderModel, e
     }
     await orderModel.updateOne(
       { _id: orderId, stripeSessionId: session.id, status: 'pending' },
-      { $set: { status: 'paid', inventoryStatus: 'conflict' } },
+      { $set: {
+        status: 'paid',
+        inventoryStatus: 'conflict',
+        paymentStatus: 'succeeded',
+        stripePaymentIntentId: session.payment_intent || undefined,
+        lastStripeEventAt: new Date()
+      } },
       { session: mongoSession }
     );
     await eventModel.updateOne(
@@ -93,6 +207,15 @@ export const processStripeWebhook = async (
     event = (stripeClient || getStripeClient()).webhooks.constructEvent(payload, signature, secret);
   } catch {
     throw new HttpError(400, 'La firma del webhook de Stripe no es válida.');
+  }
+
+  if (FINANCIAL_EVENT_TYPES.has(event.type)) {
+    return processFinancialEvent({
+      event,
+      orderModel,
+      eventModel,
+      runInTransaction
+    });
   }
 
   const nextStatus = getTransition(event);
@@ -150,13 +273,27 @@ export const processStripeWebhook = async (
 
         await orderModel.updateOne(
           { _id: orderId, stripeSessionId: session.id, status: 'pending' },
-          { $set: { status: 'paid', inventoryStatus: 'committed' } },
+          { $set: {
+            status: 'paid',
+            inventoryStatus: 'committed',
+            paymentStatus: 'succeeded',
+            stripePaymentIntentId: session.payment_intent || undefined,
+            lastStripeEventAt: new Date()
+          } },
           { session: mongoSession }
         );
       } else {
         await orderModel.updateOne(
           { _id: orderId, stripeSessionId: session.id, status: 'pending' },
-          { $set: { status: nextStatus } },
+          { $set: {
+            status: nextStatus,
+            paymentStatus: nextStatus === 'failed'
+              ? 'failed'
+              : nextStatus === 'expired'
+                ? 'canceled'
+                : 'processing',
+            lastStripeEventAt: new Date()
+          } },
           { session: mongoSession }
         );
       }

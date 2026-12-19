@@ -84,6 +84,7 @@ const buildCheckoutItems = async (items) => {
     return {
       productId: product._id,
       name: product.name,
+      category: product.category || 'Sin categoría',
       unitPrice: product.price,
       quantity,
       subtotal
