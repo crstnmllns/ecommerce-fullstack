@@ -28,6 +28,7 @@ export const getAdminSummary = async ({ from, to, period = 'day' } = {}) => {
         _id: null,
         grossRevenue: { $sum: '$totalAmount' },
         refundedAmount: { $sum: '$refundedAmount' },
+        netRevenue: { $sum: { $ifNull: ['$netAmount', { $subtract: ['$totalAmount', '$refundedAmount'] }] } },
         orders: { $sum: 1 },
         averageTicket: { $avg: '$totalAmount' }
       }
@@ -82,7 +83,7 @@ export const getAdminSummary = async ({ from, to, period = 'day' } = {}) => {
             timezone: 'UTC'
           }
         },
-        revenue: { $sum: { $subtract: ['$totalAmount', '$refundedAmount'] } },
+        revenue: { $sum: { $ifNull: ['$netAmount', { $subtract: ['$totalAmount', '$refundedAmount'] }] } },
         orders: { $sum: 1 }
       }
     },
@@ -127,7 +128,7 @@ export const getAdminSummary = async ({ from, to, period = 'day' } = {}) => {
     period,
     kpis: {
       grossRevenue,
-      netRevenue: grossRevenue - refundedAmount,
+      netRevenue: revenue?.netRevenue ?? (grossRevenue - refundedAmount),
       refundedAmount,
       totalOrders: revenue?.orders || 0,
       averageTicket: revenue?.averageTicket || 0,
@@ -187,7 +188,7 @@ export const getAdminCustomerStats = async ({ from, to } = {}) => {
       $group: {
         _id: '$userId',
         orders: { $sum: 1 },
-        revenue: { $sum: { $subtract: ['$totalAmount', '$refundedAmount'] } }
+        revenue: { $sum: { $ifNull: ['$netAmount', { $subtract: ['$totalAmount', '$refundedAmount'] }] } }
       }
     },
     { $sort: { revenue: -1 } }
@@ -269,6 +270,7 @@ export const getAdminPayments = async ({ from, to, refundStatus, page = 1, limit
         stripePaymentIntentId: 1,
         totalAmount: 1,
         refundedAmount: 1,
+        netAmount: 1,
         currency: 1,
         status: 1,
         paymentStatus: 1,
@@ -290,24 +292,47 @@ export const getAdminPayments = async ({ from, to, refundStatus, page = 1, limit
 };
 
 export const exportAdminOrdersCsv = async (filters = {}) => {
-  const result = await getAdminOrders({ ...filters, page: 1, limit: 100 });
   const escape = (value) => {
     const text = value == null ? '' : String(value);
     return `"${text.replaceAll('"', '""')}"`;
   };
   const rows = [
-    ['Order ID', 'Date', 'Customer ID', 'Status', 'Payment Status', 'Refund Status', 'Total', 'Currency', 'Refunded'],
-    ...result.orders.map((order) => [
-      order._id,
-      order.createdAt?.toISOString(),
-      order.userId?._id || order.userId || '',
-      order.status,
-      order.paymentStatus,
-      order.refundStatus,
-      order.totalAmount,
-      order.currency,
-      order.refundedAmount
-    ])
+    ['Order ID', 'Date', 'Customer ID', 'Status', 'Payment Status', 'Refund Status', 'Total', 'Currency', 'Refunded', 'Net']
   ];
-  return rows.map((row) => row.map(escape).join(',')).join('\n');
+  const pageLimit = 100;
+  const maxRows = 10000;
+  let page = 1;
+  let total;
+  let truncated = false;
+
+  do {
+    const result = await getAdminOrders({ ...filters, page, limit: pageLimit });
+    total = result.pagination.total;
+    for (const order of result.orders) {
+      if (rows.length - 1 >= maxRows) {
+        truncated = true;
+        break;
+      }
+      rows.push([
+        order._id,
+        order.createdAt?.toISOString(),
+        order.userId?._id || order.userId || '',
+        order.status,
+        order.paymentStatus,
+        order.refundStatus,
+        order.totalAmount,
+        order.currency,
+        order.refundedAmount,
+        order.netAmount ?? Number(order.totalAmount) - Number(order.refundedAmount || 0)
+      ]);
+    }
+    page += 1;
+  } while (!truncated && rows.length - 1 < total && page <= Math.ceil(total / pageLimit));
+
+  return {
+    csv: rows.map((row) => row.map(escape).join(',')).join('\n'),
+    exported: rows.length - 1,
+    total,
+    truncated
+  };
 };

@@ -170,6 +170,8 @@ Las pruebas del backend simulan los modelos de MongoDB para no tocar la base loc
 | `backend/` | `npm test` | Ejecuta pruebas API aisladas con el runner nativo de Node.js; no requiere una base de datos. |
 | `backend/` | `npm run typecheck` | Verifica estrictamente los módulos backend migrados a TypeScript. |
 | `backend/` | `npm run admin:grant -- <email> --confirm-email=<mismo-email>` | Promueve una cuenta existente a administradora mediante acceso local a MongoDB. |
+| `backend/` | `npm run seed` | Siembra catálogo, usuarios y órdenes de demostración marcados con `source: seed`. |
+| `backend/` | `npm run seed:clear` | Elimina únicamente los datos de demostración. |
 | `frontend/` | `npm run dev` | Inicia el servidor de desarrollo de Vite. |
 | `frontend/` | `npm run lint` | Analiza el código del frontend y las reglas de React Hooks con ESLint. |
 | `frontend/` | `npm run build` | Genera el build de producción del frontend. |
@@ -185,7 +187,7 @@ El dashboard está disponible en `/admin` y requiere una cuenta autenticada con 
 - Clientes: nuevos, recurrentes y rendimiento por usuario registrado.
 - Productos: ventas y categorías por datos reales de los pedidos.
 - Pagos: estado de sesión, PaymentIntent, reembolsos y importes.
-- Reportes: exportación CSV de órdenes filtradas.
+- Reportes: página `/admin/reports` y exportación CSV paginada de todas las órdenes filtradas.
 - Stripe: sincronización histórica desde `POST /api/admin/payments/sync-historical`.
 
 No se generan ventas, clientes ni pedidos ficticios. El dashboard muestra estados vacíos hasta que existan datos reales en MongoDB o la sincronización encuentre órdenes reales de Stripe.
@@ -216,6 +218,24 @@ npm run admin:grant -- admin@example.com --confirm-email=admin@example.com
 ```
 
 El comando requiere `MONGO_URI` en `backend/.env`, actualiza una cuenta existente y no expone una ruta pública para otorgar privilegios. Después, cierra la sesión e inicia sesión de nuevo para recibir un JWT con el rol actualizado. Un cambio de `role` enviado durante el registro se ignora.
+
+Con Docker, ambos comandos se ejecutan dentro del contenedor:
+
+```powershell
+docker compose up -d --build
+docker compose run --rm backend npm run admin:grant -- admin@demo.cl --confirm-email=admin@demo.cl
+```
+
+### Datos de demostración
+
+`npm run seed` crea un catálogo realista (zapatillas, televisores y parlantes con precio, stock e imagen), cuatro clientes, una cuenta administradora y órdenes pagadas con reembolsos parciales/totales. Todo queda marcado con `source: seed` y puede eliminarse sin afectar datos reales:
+
+```powershell
+docker compose run --rm backend npm run seed
+docker compose run --rm backend npm run seed:clear
+```
+
+La cuenta de acceso es `admin@demo.cl` / `Admin123!`. Los IDs de Stripe de estas órdenes son de demostración (`cs_seed_demo_*`, `pi_seed_demo_*`): no existen en Stripe y la sincronización histórica no los modifica. Estas órdenes son datos de ejemplo visibles en el dashboard; en producción se debe ejecutar `seed:clear` y trabajar solo con pedidos reales o con la sincronización de Stripe.
 
 ## API disponible
 

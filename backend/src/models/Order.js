@@ -17,6 +17,8 @@ const OrderSchema = new mongoose.Schema({
   items: { type: [OrderItemSchema], required: true, validate: (items) => items.length > 0 },
   totalAmount: { type: Number, required: true, min: 1 },
   refundedAmount: { type: Number, default: 0, min: 0 },
+  netAmount: { type: Number, default: 0, min: 0 },
+  source: { type: String, enum: ['live', 'seed'], default: 'live', index: true },
   currency: { type: String, required: true, enum: ['CLP'], default: 'CLP' },
   status: {
     type: String,

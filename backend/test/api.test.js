@@ -12,7 +12,8 @@ process.env.CORS_ALLOW_NETLIFY_PREVIEWS = 'true';
 
 const [
   { app }, { default: User }, { default: Product }, { default: Order },
-  { default: StripeEvent }, { createCheckoutSession }, { processStripeWebhook }
+  { default: StripeEvent }, { createCheckoutSession }, { processStripeWebhook },
+  { syncHistoricalStripeData }
 ] = await Promise.all([
   import('../src/server.js'),
   import('../src/models/User.js'),
@@ -20,7 +21,8 @@ const [
   import('../src/models/Order.js'),
   import('../src/models/StripeEvent.js'),
   import('../src/services/checkoutService.js'),
-  import('../src/services/stripeWebhookService.js')
+  import('../src/services/stripeWebhookService.js'),
+  import('../src/services/stripeSyncService.js')
 ]);
 
 let server;
@@ -954,4 +956,226 @@ test('insufficient stock in one line rolls back all other decrements and flags t
   assert.equal(products.get('507f1f77bcf86cd799439013').stock, 0);
   assert.equal(order.status, 'paid');
   assert.equal(order.inventoryStatus, 'conflict');
+});
+
+test('admin queries reject invalid filters with 400', async () => {
+  const queries = [
+    'from=2026-13-01',
+    'from=2026-02-01&to=2026-01-01',
+    'page=0',
+    'limit=1000',
+    'unexpected=1'
+  ];
+
+  for (const query of queries) {
+    const response = await send(`/api/admin/dashboard/summary?${query}`, {
+      headers: { Authorization: `Bearer ${adminToken()}` }
+    });
+    assert.equal(response.status, 400, query);
+    assert.equal((await response.json()).message, 'La solicitud contiene datos inválidos.');
+  }
+});
+
+test('admin export endpoint streams the full CSV with export metadata', async (context) => {
+  const order = {
+    _id: 'o1',
+    createdAt: new Date('2026-01-02T00:00:00.000Z'),
+    userId: { _id: 'u1' },
+    status: 'paid',
+    paymentStatus: 'succeeded',
+    refundStatus: 'none',
+    totalAmount: 100,
+    currency: 'CLP',
+    refundedAmount: 0,
+    netAmount: 100
+  };
+  const query = {
+    populate: () => query,
+    sort: () => query,
+    skip: () => query,
+    limit: () => query,
+    lean: async () => [order]
+  };
+  let findFilter;
+  context.mock.method(Order, 'find', (filter) => {
+    findFilter = filter;
+    return query;
+  });
+  context.mock.method(Order, 'countDocuments', async () => 1);
+
+  const response = await send('/api/admin/reports/export?from=2026-01-01', {
+    headers: { Authorization: `Bearer ${adminToken()}` }
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('x-export-total'), '1');
+  assert.equal(response.headers.get('x-export-truncated'), 'false');
+  assert.equal(response.headers.get('content-disposition'), 'attachment; filename="orders.csv"');
+  assert.ok(findFilter.createdAt);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  assert.deepEqual([...bytes.slice(0, 3)], [0xEF, 0xBB, 0xBF]);
+  const body = new TextDecoder().decode(bytes);
+  assert.match(body, /"o1","2026-01-02T00:00:00\.000Z","u1","paid"/);
+  assert.match(body, /"100","CLP","0","100"/);
+});
+
+test('historical sync does not mark paid when currency or amount differs', async () => {
+  const order = {
+    _id: '507f1f77bcf86cd799439011',
+    status: 'pending',
+    totalAmount: 5000,
+    currency: 'CLP',
+    paymentStatus: 'not_started',
+    inventoryStatus: 'not_applied'
+  };
+  const eventRecords = new Map();
+  let updated;
+  const result = await syncHistoricalStripeData({
+    stripeClient: {
+      checkout: { sessions: { list: async () => ({
+        data: [{
+          id: 'cs_currency',
+          payment_status: 'paid',
+          status: 'complete',
+          amount_total: 5000,
+          currency: 'usd',
+          payment_intent: 'pi_currency',
+          metadata: { orderId: order._id }
+        }],
+        has_more: false
+      }) } },
+      refunds: { list: async () => ({ data: [], has_more: false }) }
+    },
+    orderModel: {
+      findById: async () => order,
+      findOne: async () => null,
+      updateOne: async (_filter, update) => {
+        updated = update.$set;
+        Object.assign(order, updated);
+      }
+    },
+    eventModel: {
+      findOne: async ({ eventId }) => eventRecords.get(eventId) || null,
+      create: async ([record]) => {
+        eventRecords.set(record.eventId, record);
+        return [record];
+      }
+    }
+  });
+
+  assert.equal(result.sessionsConflicts, 1);
+  assert.equal(order.status, 'pending');
+  assert.equal(updated.paymentStatus, 'processing');
+  assert.ok(eventRecords.has('stripe_sync_session_cs_currency'));
+});
+
+test('historical sync accumulates refunds by payment intent and updates net revenue', async () => {
+  const order = {
+    _id: '507f1f77bcf86cd799439011',
+    status: 'paid',
+    totalAmount: 10000,
+    refundedAmount: 0,
+    netAmount: 10000,
+    currency: 'CLP',
+    paymentStatus: 'succeeded',
+    refundStatus: 'none'
+  };
+  const eventRecords = new Map();
+  const result = await syncHistoricalStripeData({
+    stripeClient: {
+      checkout: { sessions: { list: async () => ({ data: [], has_more: false }) } },
+      refunds: { list: async () => ({
+        data: [
+          { id: 're_1', payment_intent: 'pi_sync_refund', charge: 'ch_1', amount: 2000 },
+          { id: 're_2', payment_intent: 'pi_sync_refund', charge: 'ch_2', amount: 3000 }
+        ],
+        has_more: false
+      }) },
+      charges: {
+        list: async () => ({ data: [] }),
+        retrieve: async (id) => ({ amount_refunded: id === 'ch_1' ? 2000 : 3000 })
+      }
+    },
+    orderModel: {
+      findById: async () => null,
+      findOne: async ({ stripePaymentIntentId }) => stripePaymentIntentId === 'pi_sync_refund' ? order : null,
+      updateOne: async (_filter, update) => { Object.assign(order, update.$set); }
+    },
+    eventModel: {
+      findOne: async ({ eventId }) => eventRecords.get(eventId) || null,
+      create: async ([record]) => {
+        eventRecords.set(record.eventId, record);
+        return [record];
+      }
+    }
+  });
+
+  assert.equal(result.refundsMatched, 2);
+  assert.equal(order.refundedAmount, 5000);
+  assert.equal(order.netAmount, 5000);
+  assert.equal(order.refundStatus, 'partial');
+  assert.equal(order.paymentStatus, 'partially_refunded');
+  assert.ok(eventRecords.has('stripe_sync_refund_re_1'));
+  assert.ok(eventRecords.has('stripe_sync_refund_re_2'));
+});
+
+test('financial webhook records ignored events when no order is found', async () => {
+  const records = new Map();
+  const eventModel = {
+    findOne: async ({ eventId }) => records.get(eventId) || null,
+    updateOne: async (filter, update, options) => {
+      assert.equal(options.upsert, true);
+      records.set(filter.eventId, {
+        eventId: filter.eventId,
+        eventType: update.$setOnInsert.eventType,
+        ...update.$set
+      });
+    }
+  };
+  const orderModel = { findById: async () => null, findOne: async () => null };
+  const event = webhookEvent({
+    id: 'evt_unmatched_refund',
+    type: 'refund.created',
+    data: { object: { id: 're_unmatched', payment_intent: 'pi_unmatched', amount: 100, charge: 'ch_unmatched' } }
+  });
+
+  const result = await processStripeWebhook(Buffer.from('{}'), 'test-signature', {
+    stripeClient: fakeStripeClient(event),
+    webhookSecret: 'whsec_api_tests_secret',
+    orderModel,
+    eventModel,
+    runInTransaction: runInTestTransaction
+  });
+
+  assert.deepEqual(result, { received: true, ignored: true });
+  assert.equal(records.get('evt_unmatched_refund').status, 'ignored');
+  assert.equal(records.get('evt_unmatched_refund').reason, 'order_not_found');
+});
+
+test('webhook treats a concurrent event insert as an existing processed event', async (context) => {
+  const order = { _id: '507f1f77bcf86cd799439011', stripeSessionId: 'cs_race', status: 'pending' };
+  const eventModel = {
+    findOne: async () => null,
+    create: async () => { throw Object.assign(new Error('duplicate'), { code: 11000 }); },
+    updateOne: async () => { throw new Error('No debería actualizar un evento duplicado.'); }
+  };
+  context.mock.method(Order, 'findOne', async () => order);
+  let orderUpdates = 0;
+  context.mock.method(Order, 'updateOne', async () => { orderUpdates += 1; });
+  context.mock.method(Product, 'findOneAndUpdate', async () => ({ stock: 1 }));
+
+  const event = webhookEvent({ id: 'evt_race', data: { object: {
+    ...webhookEvent().data.object,
+    id: 'cs_race',
+    amount_total: 25980
+  } } });
+  const result = await processStripeWebhook(Buffer.from('{}'), 'test-signature', {
+    stripeClient: fakeStripeClient(event),
+    webhookSecret: 'whsec_api_tests_secret',
+    eventModel,
+    runInTransaction: runInTestTransaction
+  });
+
+  assert.deepEqual(result, { received: true, duplicate: true });
+  assert.equal(orderUpdates, 0);
+  assert.equal(order.status, 'pending');
 });

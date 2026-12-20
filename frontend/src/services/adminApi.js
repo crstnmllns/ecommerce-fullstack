@@ -11,28 +11,43 @@ const toQuery = (params = {}) => {
   return query ? `?${query}` : '';
 };
 
-export const getAdminSummary = (params) =>
-  api.get(`/admin/dashboard/summary${toQuery(params)}`).then(({ data }) => data);
+const withSignal = (options = {}) => (options.signal ? { signal: options.signal } : {});
 
-export const getAdminOrders = (params) =>
-  api.get(`/admin/orders${toQuery(params)}`).then(({ data }) => data);
+export const getAdminSummary = (params, options) =>
+  api.get(`/admin/dashboard/summary${toQuery(params)}`, withSignal(options)).then(({ data }) => data);
 
-export const getAdminCustomers = (params) =>
-  api.get(`/admin/customers/stats${toQuery(params)}`).then(({ data }) => data);
+export const getAdminOrders = (params, options) =>
+  api.get(`/admin/orders${toQuery(params)}`, withSignal(options)).then(({ data }) => data);
 
-export const getAdminProducts = (params) =>
-  api.get(`/admin/products/performance${toQuery(params)}`).then(({ data }) => data);
+export const getAdminCustomers = (params, options) =>
+  api.get(`/admin/customers/stats${toQuery(params)}`, withSignal(options)).then(({ data }) => data);
 
-export const getAdminPayments = (params) =>
-  api.get(`/admin/payments${toQuery(params)}`).then(({ data }) => data);
+export const getAdminProducts = (params, options) =>
+  api.get(`/admin/products/performance${toQuery(params)}`, withSignal(options)).then(({ data }) => data);
+
+export const getAdminPayments = (params, options) =>
+  api.get(`/admin/payments${toQuery(params)}`, withSignal(options)).then(({ data }) => data);
 
 export const syncHistoricalStripe = () =>
   api.post('/admin/payments/sync-historical').then(({ data }) => data);
 
 export const downloadAdminOrders = async (params) => {
-  const response = await api.get(`/admin/reports/orders.csv${toQuery(params)}`, {
+  const response = await api.get(`/admin/reports/export${toQuery(params)}`, {
     responseType: 'blob'
   });
+
+  const contentType = response.headers?.['content-type'] || '';
+  if (contentType.includes('application/json')) {
+    const text = await response.data.text();
+    let message = 'No se pudo exportar el reporte.';
+    try {
+      message = JSON.parse(text).message || message;
+    } catch {
+      // Se conserva el mensaje genérico si el cuerpo no es JSON.
+    }
+    throw new Error(message);
+  }
+
   const url = URL.createObjectURL(response.data);
   const anchor = document.createElement('a');
   anchor.href = url;
@@ -41,4 +56,9 @@ export const downloadAdminOrders = async (params) => {
   anchor.click();
   anchor.remove();
   URL.revokeObjectURL(url);
+
+  return {
+    total: Number(response.headers?.['x-export-total'] || 0),
+    truncated: response.headers?.['x-export-truncated'] === 'true'
+  };
 };

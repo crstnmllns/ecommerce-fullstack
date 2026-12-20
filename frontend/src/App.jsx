@@ -20,6 +20,7 @@ import AdminOrders from './pages/admin/AdminOrders';
 import AdminCustomers from './pages/admin/AdminCustomers';
 import AdminProducts from './pages/admin/AdminProducts';
 import AdminPayments from './pages/admin/AdminPayments';
+import AdminReports from './pages/admin/AdminReports';
 
 function StorefrontRoutes() {
   return (
@@ -57,6 +58,7 @@ function App() {
           <Route path="customers" element={<AdminCustomers />} />
           <Route path="products" element={<AdminProducts />} />
           <Route path="payments" element={<AdminPayments />} />
+          <Route path="reports" element={<AdminReports />} />
         </Route>
         <Route path="*" element={<StorefrontRoutes />} />
       </Routes>

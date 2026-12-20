@@ -10,7 +10,7 @@ import { syncHistoricalStripeData } from '../services/stripeSyncService.js';
 
 export const getDashboardSummary = async (req, res, next) => {
   try {
-    const summary = await getAdminSummary(req.query);
+    const summary = await getAdminSummary(req.validatedQuery);
     res.json(summary);
   } catch (error) {
     next(error);
@@ -19,7 +19,7 @@ export const getDashboardSummary = async (req, res, next) => {
 
 export const getOrders = async (req, res, next) => {
   try {
-    const result = await getAdminOrders(req.query);
+    const result = await getAdminOrders(req.validatedQuery);
     res.json(result);
   } catch (error) {
     next(error);
@@ -28,7 +28,7 @@ export const getOrders = async (req, res, next) => {
 
 export const getCustomers = async (req, res, next) => {
   try {
-    const result = await getAdminCustomerStats(req.query);
+    const result = await getAdminCustomerStats(req.validatedQuery);
     res.json(result);
   } catch (error) {
     next(error);
@@ -37,7 +37,7 @@ export const getCustomers = async (req, res, next) => {
 
 export const getProducts = async (req, res, next) => {
   try {
-    const result = await getAdminProductPerformance(req.query);
+    const result = await getAdminProductPerformance(req.validatedQuery);
     res.json({ products: result });
   } catch (error) {
     next(error);
@@ -46,7 +46,7 @@ export const getProducts = async (req, res, next) => {
 
 export const getPayments = async (req, res, next) => {
   try {
-    const result = await getAdminPayments(req.query);
+    const result = await getAdminPayments(req.validatedQuery);
     res.json(result);
   } catch (error) {
     next(error);
@@ -55,10 +55,12 @@ export const getPayments = async (req, res, next) => {
 
 export const exportOrders = async (req, res, next) => {
   try {
-    const csv = await exportAdminOrdersCsv(req.query);
+    const { csv, total, exported, truncated } = await exportAdminOrdersCsv(req.validatedQuery);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="orders.csv"');
-    res.send(`\ufeff${csv}`);
+    res.setHeader('X-Export-Total', String(total));
+    res.setHeader('X-Export-Truncated', String(truncated));
+    res.send(`\ufeff${csv}${truncated ? `\n"Aviso","Exportación limitada a ${exported} de ${total} órdenes."` : ''}`);
   } catch (error) {
     next(error);
   }

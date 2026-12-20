@@ -46,7 +46,7 @@ services:
     environment:
       STRIPE_API_KEY: ${STRIPE_SECRET_KEY:?Set STRIPE_SECRET_KEY in .env}
       STRIPE_FORWARD_URL: http://backend:5000/api/payments/webhook
-      STRIPE_EVENTS: checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired
+      STRIPE_EVENTS: checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired,payment_intent.succeeded,payment_intent.payment_failed,payment_intent.canceled,charge.refunded,charge.updated,refund.created,refund.updated,refund.failed
       STRIPE_WEBHOOK_SECRET_FILE: /run/stripe/webhook-secret
     volumes:
       - ./docker/stripe-cli/entrypoint.sh:/scripts/stripe-entrypoint.sh:ro

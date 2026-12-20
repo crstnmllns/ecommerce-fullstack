@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   downloadAdminOrders,
   getAdminSummary,
@@ -6,41 +6,59 @@ import {
 } from '../../services/adminApi';
 import AdminKpi from '../../components/admin/AdminKpi';
 import SalesChart from '../../components/admin/SalesChart';
+import AdminFilters from '../../components/admin/AdminFilters';
 import { Button } from '../../components/ui/Button';
 
 const clp = (value) => `$${Number(value || 0).toLocaleString('es-CL')}`;
 
 export default function AdminDashboard() {
   const [filters, setFilters] = useState({ period: 'day' });
+  const [reloadKey, setReloadKey] = useState(0);
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [syncMessage, setSyncMessage] = useState('');
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      setSummary(await getAdminSummary(filters));
-    } catch (requestError) {
-      setError(requestError.response?.data?.message || 'No se pudo cargar el resumen.');
-    } finally {
-      setLoading(false);
-    }
-  }, [filters]);
+  const [exportMessage, setExportMessage] = useState('');
 
   useEffect(() => {
-    load();
-  }, [load]);
+    const controller = new AbortController();
+    setLoading(true);
+    setError('');
+    setSummary(null);
+    getAdminSummary(filters, { signal: controller.signal })
+      .then(setSummary)
+      .catch((requestError) => {
+        if (controller.signal.aborted) return;
+        setError(requestError.response?.data?.message || requestError.message || 'No se pudo cargar el resumen.');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [filters, reloadKey]);
+
+  const updateFilters = (patch) => setFilters((current) => ({ ...current, ...patch }));
 
   const handleSync = async () => {
     setSyncMessage('');
     try {
       const result = await syncHistoricalStripe();
       setSyncMessage(`Sincronizados ${result.sessionsMatched} pedidos y ${result.refundsMatched} reembolsos.`);
-      await load();
+      setReloadKey((current) => current + 1);
     } catch (requestError) {
-      setSyncMessage(requestError.response?.data?.message || 'No se pudo sincronizar Stripe.');
+      setSyncMessage(requestError.response?.data?.message || requestError.message || 'No se pudo sincronizar Stripe.');
+    }
+  };
+
+  const handleExport = async () => {
+    setExportMessage('');
+    try {
+      const result = await downloadAdminOrders(filters);
+      setExportMessage(result.truncated
+        ? `Exportación parcial: se descargaron las primeras órdenes de ${result.total}.`
+        : `Exportadas ${result.total} órdenes.`);
+    } catch (requestError) {
+      setExportMessage(requestError.message || 'No se pudo exportar el reporte.');
     }
   };
 
@@ -51,40 +69,27 @@ export default function AdminDashboard() {
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-700">Administración</p>
           <h1 className="mt-2 text-3xl font-black tracking-tight text-ink-900">Resumen</h1>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <input
-            type="date"
-            aria-label="Desde"
-            value={filters.from || ''}
-            onChange={(event) => setFilters((current) => ({ ...current, from: event.target.value || undefined }))}
-            className="h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm"
-          />
-          <input
-            type="date"
-            aria-label="Hasta"
-            value={filters.to || ''}
-            onChange={(event) => setFilters((current) => ({ ...current, to: event.target.value || undefined }))}
-            className="h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm"
-          />
-          <select
-            aria-label="Periodo"
-            value={filters.period}
-            onChange={(event) => setFilters((current) => ({ ...current, period: event.target.value }))}
-            className="h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm"
-          >
-            <option value="day">Día</option>
-            <option value="week">Semana</option>
-            <option value="month">Mes</option>
-            <option value="year">Año</option>
-          </select>
-          <Button type="button" variant="outline" onClick={() => downloadAdminOrders(filters)}>
-            Exportar
-          </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <AdminFilters filters={filters} onChange={updateFilters}>
+            <select
+              aria-label="Periodo"
+              value={filters.period}
+              onChange={(event) => updateFilters({ period: event.target.value })}
+              className="h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm"
+            >
+              <option value="day">Día</option>
+              <option value="week">Semana</option>
+              <option value="month">Mes</option>
+              <option value="year">Año</option>
+            </select>
+          </AdminFilters>
+          <Button type="button" variant="outline" onClick={handleExport}>Exportar</Button>
           <Button type="button" onClick={handleSync}>Sincronizar Stripe</Button>
         </div>
       </div>
 
       {syncMessage && <p role="status" className="rounded-lg border border-brand-100 bg-brand-50 px-4 py-3 text-sm text-brand-700">{syncMessage}</p>}
+      {exportMessage && <p role="status" className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-ink-700">{exportMessage}</p>}
       {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
       {loading ? (
         <div className="h-64 animate-pulse rounded-card bg-slate-100" />
@@ -155,7 +160,7 @@ export default function AdminDashboard() {
                     </tr>
                   ))}
                   {summary.topProducts.length === 0 && (
-                    <tr><td colSpan="4" className="py-8 text-center text-ink-500">Sin ventas reales registradas.</td></tr>
+                    <tr><td colSpan="4" className="py-8 text-center text-ink-500">Sin ventas registradas.</td></tr>
                   )}
                 </tbody>
               </table>

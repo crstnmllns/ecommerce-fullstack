@@ -9,7 +9,8 @@ const navItems = [
   { to: '/admin/orders', label: 'Órdenes' },
   { to: '/admin/customers', label: 'Clientes' },
   { to: '/admin/products', label: 'Productos' },
-  { to: '/admin/payments', label: 'Pagos' }
+  { to: '/admin/payments', label: 'Pagos' },
+  { to: '/admin/reports', label: 'Reportes' }
 ];
 
 export default function AdminLayout() {
@@ -95,6 +96,9 @@ export default function AdminLayout() {
             <Link to="/" className="hidden text-sm font-semibold text-ink-500 hover:text-brand-700 sm:block">
               Ver tienda
             </Link>
+            <Button variant="ghost" className="lg:hidden" onClick={logout}>
+              Salir
+            </Button>
           </div>
         </header>
         <main className="mx-auto max-w-[1600px] p-4 sm:p-6 lg:p-8">

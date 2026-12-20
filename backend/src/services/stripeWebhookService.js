@@ -40,7 +40,54 @@ const FINANCIAL_EVENT_TYPES = new Set([
   'refund.failed'
 ]);
 
-const findOrderForFinancialEvent = async (event, orderModel) => {
+const isDuplicateKeyError = (error) => error?.code === 11000;
+
+const ensureProcessingEvent = async ({ eventModel, event, orderId, mongoSession }) => {
+  const previousEvent = await eventModel.findOne({ eventId: event.id }, null, { session: mongoSession });
+  if (previousEvent?.status === 'processed') return true;
+
+  if (previousEvent?.status === 'ignored') {
+    await eventModel.updateOne(
+      { eventId: event.id },
+      { $set: { status: 'processing' } },
+      { session: mongoSession }
+    );
+    return false;
+  }
+
+  if (!previousEvent) {
+    try {
+      await eventModel.create([{
+        eventId: event.id,
+        eventType: event.type,
+        orderId: orderId ?? null,
+        status: 'processing'
+      }], { session: mongoSession });
+    } catch (error) {
+      if (!isDuplicateKeyError(error)) throw error;
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const markEventIgnored = async ({ eventModel, event, reason, orderId = null }) => {
+  try {
+    await eventModel.updateOne(
+      { eventId: event.id, status: { $ne: 'processed' } },
+      {
+        $set: { status: 'ignored', reason },
+        $setOnInsert: { eventId: event.id, eventType: event.type, orderId }
+      },
+      { upsert: true }
+    );
+  } catch (error) {
+    if (!isDuplicateKeyError(error)) throw error;
+  }
+};
+
+const findOrderForFinancialEvent = async (event, orderModel, stripeClient) => {
   const object = event.data.object;
   const orderId = object.metadata?.orderId;
   const paymentIntentId = object.payment_intent
@@ -63,35 +110,76 @@ const findOrderForFinancialEvent = async (event, orderModel) => {
     if (order) return order;
   }
 
-  if (chargeId) {
-    const order = await orderModel.findOne({ stripePaymentIntentId: chargeId });
-    if (order) return order;
+  if (chargeId && stripeClient?.charges?.retrieve) {
+    try {
+      const charge = await stripeClient.charges.retrieve(chargeId);
+      if (charge?.payment_intent) {
+        const order = await orderModel.findOne({ stripePaymentIntentId: charge.payment_intent });
+        if (order) return order;
+      }
+    } catch {
+      // Un cargo huérfano no invalida el resto de estrategias de asociación.
+    }
   }
 
   return null;
 };
 
+const resolveRefundedAmount = async ({ event, object, order, stripeClient }) => {
+  const totalAmount = Number(order.totalAmount);
+  const fallback = Number(order.refundedAmount || 0) || 0;
+  const declared = Number(object.amount_refunded ?? 0);
+  const isRefundEvent = event.type.startsWith('refund.');
+
+  let refundedAmount = !isRefundEvent && Number.isFinite(declared) && declared >= 0
+    ? declared
+    : fallback;
+
+  if (isRefundEvent || !declared) {
+    try {
+      const paymentIntentId = object.payment_intent || order.stripePaymentIntentId;
+      let cumulative = 0;
+
+      if (paymentIntentId && stripeClient?.charges?.list) {
+        const charges = await stripeClient.charges.list({ payment_intent: paymentIntentId, limit: 100 });
+        cumulative = (charges.data || []).reduce(
+          (total, charge) => total + Number(charge.amount_refunded || 0),
+          0
+        );
+      }
+
+      if (cumulative <= 0 && object.charge && stripeClient?.charges?.retrieve) {
+        const charge = await stripeClient.charges.retrieve(object.charge);
+        cumulative = Number(charge?.amount_refunded || 0);
+      }
+
+      if (Number.isFinite(cumulative) && cumulative > 0) {
+        refundedAmount = Math.max(fallback, cumulative);
+      }
+    } catch {
+      // Si Stripe no responde se conserva el acumulado ya persistido.
+    }
+  }
+
+  if (!Number.isFinite(refundedAmount) || refundedAmount < 0) refundedAmount = fallback;
+  return Math.min(Math.trunc(refundedAmount), totalAmount);
+};
+
 const processFinancialEvent = async ({
   event,
+  stripeClient,
   orderModel,
   eventModel,
   runInTransaction
 }) => {
-  const order = await findOrderForFinancialEvent(event, orderModel);
-  if (!order) return { received: true, ignored: true };
+  const order = await findOrderForFinancialEvent(event, orderModel, stripeClient);
+  if (!order) {
+    await markEventIgnored({ eventModel, event, reason: 'order_not_found' });
+    return { received: true, ignored: true };
+  }
 
   await runInTransaction(async (mongoSession) => {
-    const previousEvent = await eventModel.findOne({ eventId: event.id }, null, { session: mongoSession });
-    if (previousEvent?.status === 'processed') return;
-
-    if (!previousEvent) {
-      await eventModel.create([{
-        eventId: event.id,
-        eventType: event.type,
-        orderId: order._id,
-        status: 'processing'
-      }], { session: mongoSession });
-    }
+    if (await ensureProcessingEvent({ eventModel, event, orderId: order._id, mongoSession })) return;
 
     const object = event.data.object;
     const updates = { lastStripeEventAt: new Date() };
@@ -101,14 +189,10 @@ const processFinancialEvent = async ({
       updates.paymentStatus = 'failed';
     } else if (event.type === 'payment_intent.canceled') {
       updates.paymentStatus = 'canceled';
-    } else if (event.type.startsWith('refund.') || event.type === 'charge.refunded' || event.type === 'charge.updated') {
-      const refundedAmount = Number(
-        object.amount_refunded
-        ?? object.amount
-        ?? order.refundedAmount
-        ?? 0
-      );
+    } else {
+      const refundedAmount = await resolveRefundedAmount({ event, object, order, stripeClient });
       updates.refundedAmount = refundedAmount;
+      updates.netAmount = Math.max(Number(order.totalAmount) - refundedAmount, 0);
       if (refundedAmount <= 0) {
         updates.refundStatus = 'none';
         updates.paymentStatus = order.status === 'paid' ? 'succeeded' : order.status;
@@ -157,15 +241,7 @@ const withMongoTransaction = async (operation) => {
 
 const persistInventoryConflict = async ({ event, orderId, session, orderModel, eventModel, runInTransaction }) => {
   await runInTransaction(async (mongoSession) => {
-    const existingEvent = await eventModel.findOne({ eventId: event.id }, null, { session: mongoSession });
-    if (!existingEvent) {
-      await eventModel.create([{
-        eventId: event.id,
-        eventType: event.type,
-        orderId,
-        status: 'processing'
-      }], { session: mongoSession });
-    }
+    if (await ensureProcessingEvent({ eventModel, event, orderId, mongoSession })) return;
     await orderModel.updateOne(
       { _id: orderId, stripeSessionId: session.id, status: 'pending' },
       { $set: {
@@ -203,8 +279,9 @@ export const processStripeWebhook = async (
   }
 
   let event;
+  const client = stripeClient || getStripeClient();
   try {
-    event = (stripeClient || getStripeClient()).webhooks.constructEvent(payload, signature, secret);
+    event = client.webhooks.constructEvent(payload, signature, secret);
   } catch {
     throw new HttpError(400, 'La firma del webhook de Stripe no es válida.');
   }
@@ -212,6 +289,7 @@ export const processStripeWebhook = async (
   if (FINANCIAL_EVENT_TYPES.has(event.type)) {
     return processFinancialEvent({
       event,
+      stripeClient: client,
       orderModel,
       eventModel,
       runInTransaction
@@ -219,7 +297,10 @@ export const processStripeWebhook = async (
   }
 
   const nextStatus = getTransition(event);
-  if (!nextStatus) return { received: true, ignored: true };
+  if (!nextStatus) {
+    await markEventIgnored({ eventModel, event, reason: 'unhandled_event_type' });
+    return { received: true, ignored: true };
+  }
 
   const session = event.data.object;
   const rawOrderId = getOrderId(session);
@@ -233,19 +314,9 @@ export const processStripeWebhook = async (
 
   const applyEvent = async (mongoSession) => {
     duplicate = false;
-    const previousEvent = await eventModel.findOne({ eventId: event.id }, null, { session: mongoSession });
-    if (previousEvent?.status === 'processed') {
+    if (await ensureProcessingEvent({ eventModel, event, orderId, mongoSession })) {
       duplicate = true;
       return;
-    }
-
-    if (!previousEvent) {
-      await eventModel.create([{
-        eventId: event.id,
-        eventType: event.type,
-        orderId,
-        status: 'processing'
-      }], { session: mongoSession });
     }
 
     const order = await orderModel.findOne({ _id: orderId, stripeSessionId: session.id }, null, { session: mongoSession });
@@ -277,6 +348,7 @@ export const processStripeWebhook = async (
             status: 'paid',
             inventoryStatus: 'committed',
             paymentStatus: 'succeeded',
+            netAmount: order.totalAmount,
             stripePaymentIntentId: session.payment_intent || undefined,
             lastStripeEventAt: new Date()
           } },

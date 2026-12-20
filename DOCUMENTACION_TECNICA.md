@@ -31,7 +31,7 @@ El repositorio implementa una tienda web de demostración con una arquitectura c
 
 El proyecto reúne en una aplicación los flujos básicos de una tienda en línea: catálogo, autenticación, operaciones de mantenimiento de productos y redirección a una pasarela de pago. Es útil como ejercicio/prototipo Full Stack para mostrar la integración de React con una API Node.js, persistencia documental y un proveedor externo de pagos.
 
-El código implementa pedidos, confirmación mediante webhook y descuento transaccional de inventario al confirmarse el pago. La página de éxito consulta el estado persistido del pedido, pero aún no ofrece historial de compras. El backend tiene autorización de roles para escritura del catálogo, pero no incluye un panel administrativo completo.
+El código implementa pedidos, confirmación mediante webhook y descuento transaccional de inventario al confirmarse el pago. La página de éxito consulta el estado persistido del pedido, pero aún no ofrece historial de compras para el cliente. Existe un panel administrativo bajo `/admin`, protegido por JWT y rol `admin`, con resumen, órdenes, clientes, productos, pagos, reportes y sincronización histórica de Stripe.
 
 ### Capacidades observadas
 
@@ -41,12 +41,13 @@ El código implementa pedidos, confirmación mediante webhook y descuento transa
 | Consulta de productos y detalle | Implementada mediante API |
 | Registro e inicio de sesión | Implementados; sin flujos de recuperación o verificación |
 | Autenticación JWT | Implementada en backend para escritura de productos |
-| Rol de usuario | El campo y el claim JWT existen; no se usa para autorizar acciones |
+| Rol de usuario | El campo y el claim JWT se usan para autorizar escrituras de catálogo y el panel `/admin` |
 | Carrito | Implementado en estado React en memoria; se pierde al recargar |
 | Crear, editar y eliminar productos | API protegida por token; interfaz los muestra a todo usuario que el frontend considere conectado |
 | Crear sesión Stripe Checkout | Implementado; el backend obtiene nombre y precio del catálogo en MongoDB y valida disponibilidad |
 | Confirmación verificable de pago | Webhook Stripe firmado actualiza el pedido; aún no hay consulta de sesión/orden |
-| Pedidos e historial | Se persisten pedidos, aún no hay endpoint de historial |
+| Pedidos e historial | Se persisten pedidos; el histórico está disponible para administración, aún no para clientes |
+| Panel administrativo | Implementado bajo `/admin`: resumen, órdenes, clientes, productos, pagos, reportes y sincronización; rutas protegidas por JWT y rol `admin` |
 | Gestión de inventario | Descuento atómico de stock al confirmar el pago; exige MongoDB replica set para transacciones multi-documento |
 | Notificaciones de interfaz | No se observa una librería ni un patrón de notificación; los errores suelen ir a consola |
 
@@ -54,7 +55,7 @@ El código implementa pedidos, confirmación mediante webhook y descuento transa
 
 1. React Router presenta las páginas y los contextos comparten usuario/token y carrito.
 2. Las páginas llaman a una instancia Axios configurada en `frontend/src/services/api.js`.
-3. El servidor Express monta rutas bajo `/api/auth`, `/api/products` y `/api/payments`.
+3. El servidor Express monta rutas bajo `/api/auth`, `/api/products`, `/api/payments` y `/api/admin`.
 4. Los servicios backend ejecutan operaciones de Mongoose sobre las colecciones `users` y `products`.
 5. En el pago, el frontend envía IDs de producto y cantidades; el backend consulta nombre, precio y stock en MongoDB, construye la sesión de Stripe y el navegador es redirigido a Checkout.
 
@@ -241,7 +242,7 @@ Definiciones en `backend/src/routes/auth.js`, `backend/src/routes/products.js` y
 - `backend/src/services/productService.js` usa Mongoose para `save`, `find`, `findById`, `findByIdAndUpdate` y `findByIdAndDelete`.
 - `backend/src/controllers/paymentController.js` solicita al servicio de checkout el pedido y la sesión Stripe; devuelve `sessionId` y `orderId`.
 - `backend/src/services/checkoutService.js` consulta precios/stock, guarda el pedido pendiente y crea la sesión Stripe con `orderId` en `metadata` y `client_reference_id`.
-- `backend/src/services/stripeWebhookService.js` valida la firma y procesa eventos Checkout completados, fallidos o expirados; `StripeEvent` conserva los IDs procesados.
+- `backend/src/services/stripeWebhookService.js` valida la firma y procesa eventos Checkout completados, fallidos o expirados, `payment_intent` y reembolsos; registra eventos ignorados en `StripeEvent` y evita reintentos duplicados mediante `_id` determinista.
 
 ### Recorrido de petición
 
@@ -279,6 +280,8 @@ Las rutas de registro, login, escritura de productos y checkout validan el body 
 
 La promoción de una cuenta se realiza con el comando local `npm run admin:grant -- <email> --confirm-email=<mismo-email>` desde `backend/`. El script solo actualiza una cuenta existente, exige confirmación explícita del email y requiere acceso a `MONGO_URI`; no hay endpoint público para asignar privilegios. Los JWT administrativos conservan su rol hasta expirar, por lo que una revocación también requiere que expire el token ya emitido.
 
+Para llenar el entorno de demostración, `npm run seed` inserta catálogo de zapatillas/televisores/parlantes con imágenes locales, cinco usuarios (uno administrador) y doce órdenes pagadas con reembolsos parciales/totales. Todo se marca con `source: seed`; `npm run seed:clear` elimina solo esos documentos. Las credenciales demo son `admin@demo.cl` / `Admin123!`. Los IDs `cs_seed_demo_*` y `pi_seed_demo_*` son ficticios y no existen en Stripe: el webhook y la sincronización histórica no deben usarse con ellos como prueba de pago real.
+
 El servicio de producto convierte resultados inexistentes de `findById`, `findByIdAndUpdate` y `findByIdAndDelete` en un error `404 Producto no encontrado`. Los IDs con formato inválido se rechazan con `400` en la validación de ruta antes de llegar a Mongoose. Las rutas desconocidas también reciben `404` con el formato JSON común.
 
 ---
@@ -293,16 +296,16 @@ La persistencia es MongoDB, conectada mediante Mongoose. `backend/src/config/db.
 
 | Modelo/colección Mongoose | Campos | Reglas observadas |
 |---|---|---|
-| `User` / `users` | `name`, `email`, `password`, `role`, timestamps | `name`, `email`, `password` requeridos; `email` único; `role` predeterminado a `user`; contraseña se hashea en hook `pre('save')`. |
-| `Product` / `products` | `name`, `description`, `price`, `imageURL`, `stock`, timestamps | `name` y `price` requeridos; `stock` predeterminado a 0. La API valida precio entero positivo y stock entero no negativo con Zod; el checkout comprueba disponibilidad y el webhook descuenta stock con actualización condicional dentro de una transacción. |
-| `Order` / `orders` | `userId`, `stripeSessionId`, `items`, `totalAmount`, `currency`, `status`, `inventoryStatus`, timestamps | `userId` es opcional para conservar checkout de invitado. Los artículos guardan copia de ID, nombre, precio unitario, cantidad y subtotal. `inventoryStatus` distingue `not_applied`, `committed` y `conflict` cuando el pago válido no pudo surtirse por falta de stock. |
-| `StripeEvent` / `stripeevents` | `eventId`, `eventType`, `orderId`, `status`, `processedAt`, timestamps | `eventId` es único; guarda los webhooks procesados para que los reintentos no repitan una transición ya completada. |
+| `User` / `users` | `name`, `email`, `password`, `role`, `source`, timestamps | `name`, `email`, `password` requeridos; `email` único; `role` predeterminado a `user`; `source` distingue `live` de `seed`; contraseña se hashea en hook `pre('save')`. |
+| `Product` / `products` | `name`, `description`, `price`, `imageURL`, `stock`, `source`, timestamps | `name` y `price` requeridos; `stock` predeterminado a 0; `source` distingue datos reales de demo. La API valida precio entero positivo y stock entero no negativo con Zod; el checkout comprueba disponibilidad y el webhook descuenta stock con actualización condicional dentro de una transacción. |
+| `Order` / `orders` | `userId`, `stripeSessionId`, `stripePaymentIntentId`, `items`, `totalAmount`, `refundedAmount`, `netAmount`, `currency`, `status`, `paymentStatus`, `refundStatus`, `inventoryStatus`, `source`, `lastStripeEventAt`, timestamps | `userId` es opcional para conservar checkout de invitado. Los artículos guardan copia de ID, nombre, precio unitario, cantidad y subtotal. `netAmount` = `totalAmount - refundedAmount`; `paymentStatus` y `refundStatus` reflejan webhooks y sincronización; `inventoryStatus` distingue `not_applied`, `committed` y `conflict`; `source` marca datos demo. |
+| `StripeEvent` / `stripeevents` | `eventId`, `eventType`, `orderId`, `status`, `reason`, `processedAt`, timestamps | `eventId` es único; guarda webhooks procesados e ignorados para que reintentos no repitan transiciones; `reason` explica por qué un evento se marcó `ignored`. |
 
 Los esquemas se encuentran en `backend/src/models/User.js`, `backend/src/models/Product.js`, `backend/src/models/Order.js` y `backend/src/models/StripeEvent.js`. Habilitan `timestamps`, agregando marcas de creación y actualización.
 
 ### Relaciones y consultas
 
-`Order.items.productId` referencia productos, `Order.userId` puede referenciar un usuario y `stripeSessionId` asocia la orden con Stripe. Los pedidos guardan una instantánea de los datos facturados para que cambios futuros del catálogo no alteren el importe histórico. `StripeEvent.orderId` enlaza cada notificación procesada con el pedido. Existe una consulta puntual del estado por `orderId`, pero aún no hay endpoint de historial. Las transacciones multi-documento requieren una instancia MongoDB configurada como replica set.
+`Order.items.productId` referencia productos, `Order.userId` puede referenciar un usuario y `stripeSessionId`/`stripePaymentIntentId` asocian la orden con Stripe. Los pedidos guardan una instantánea de los datos facturados para que cambios futuros del catálogo no alteren el importe histórico. `StripeEvent.orderId` enlaza cada notificación procesada con el pedido. Las rutas `/api/admin/*` consultan estos datos con filtros por fecha, estado y paginación; `/api/admin/reports/export` genera el CSV completo de forma paginada. Las transacciones multi-documento requieren una instancia MongoDB configurada como replica set.
 
 Operaciones CRUD de producto:
 
@@ -398,7 +401,7 @@ El navegador solo envía `productId` y `quantity`; el servicio rechaza IDs sin p
 
 ### Capacidades que no aparecen implementadas
 
-No se encuentra administración de pedidos, historial de compras, cálculo de envío/impuestos, gestión de clientes, descuentos, categorías, reseñas, recuperación de acceso ni notificaciones de correo. Existe una consulta puntual del estado del pedido, pero no hay endpoint de historial.
+Existe administración de pedidos, clientes, productos, pagos, reportes y sincronización para roles `admin`, pero no hay historial de compras para clientes, cálculo de envío/impuestos, descuentos, categorías, reseñas, recuperación de acceso ni notificaciones de correo. La consulta puntual del estado del pedido sigue disponible; el historial del cliente sigue pendiente.
 
 ---
 
@@ -634,7 +637,7 @@ Prioridad sugerida: **P0** bloquea seguridad/integridad de una operación; **P1*
 |---|---|---|
 | P0 (completado) | Calcular precio en servidor | El checkout acepta IDs y cantidades, carga productos desde MongoDB, valida disponibilidad y construye los `line_items` con precios del catálogo. Falta reservar o descontar stock de forma atómica al avanzar el flujo de pago. |
 | P0 (completado) | Confirmar pago y persistir pedidos | El checkout crea un `Order` pendiente; el webhook firmado valida importe/moneda e idempotencia y actualiza su estado. `/success` consulta el estado persistido y no trata la redirección como evidencia de pago. |
-| P0 | Autorizar administración por rol | Implementado: middleware `isAdmin` protege escrituras; el registro público asigna `user`; un script local promueve cuentas existentes. Los tokens mantienen el rol hasta su expiración. |
+| P0 (completado) | Autorizar administración por rol | Middleware `isAdmin` protege escrituras y todas las rutas `/api/admin/*`; el registro público asigna `user`; un script local promueve cuentas existentes. Los tokens mantienen el rol hasta su expiración. |
 | P1 | Validación de servidor | Incorporar esquemas para registro, login, productos y checkout; validar IDs, números finitos/rangos, cantidades positivas, email normalizado y políticas de contraseña. |
 | P1 | Manejo uniforme de errores | Pasar errores Stripe al middleware, filtrar mensajes sensibles en producción y estandarizar respuestas con códigos de error rastreables. |
 | P1 (implementado) | Mejorar sesión y rehidratación | `GET /api/auth/me` rehidrata el usuario con un JWT válido; token inválido/cuenta inexistente limpia la sesión local; logout elimina el header Axios. Evaluar más adelante cookie segura y defensas CSRF según los requisitos. |
@@ -643,10 +646,10 @@ Prioridad sugerida: **P0** bloquea seguridad/integridad de una operación; **P1*
 | P2 (implementado) | Estados de carga y error en flujos críticos | Autenticación, catálogo, formularios de producto, CRUD y checkout muestran progreso y errores recuperables; el catálogo tiene estado vacío y el detalle distingue `404` de carga. |
 | P2 (implementado) | Accesibilidad y responsive de flujos críticos | Login, registro y formulario de producto tienen etiquetas asociadas; catálogo y acciones adaptan su layout a móvil, con foco visible y controles con nombre accesible. |
 | P2 | Persistir carrito | Guardar localmente o asociarlo a usuario en backend; validar siempre con inventario/precios actuales al iniciar pago. |
-| P2 | Escalar catálogo | Añadir paginación, filtros, índices adecuados y límites de consulta; considerar carga de imágenes/CDN en lugar de depender de URL libre. |
-| P2 | Reforzar actualización Mongoose | Usar validadores en actualizaciones, seleccionar campos permitidos (allowlist) y controlar explícitamente campos que puede cambiar el usuario. |
-| P3 (parcialmente implementado) | Automatizar calidad | CI por Pull Request y lint implementados; ampliar las pruebas y evaluar formato automático. El typecheck se añadirá con la migración a TypeScript. |
-| P3 | Mejorar mantenibilidad | Añadir `README` de instalación y `.env.example` sin secretos; documentar contratos API y scripts raíz para desarrollo coordinado. |
+| P2 (parcialmente implementado) | Escalar catálogo | Las consultas administrativas tienen paginación, filtros y límite de 100 por página; el catálogo público sigue sin paginación y depende de URL de imagen libre para productos creados por API. |
+| P2 (parcialmente implementado) | Reforzar actualización Mongoose | La sincronización usa `runValidators: true` y el export controla campos permitidos; las rutas de producto aún necesitan revisión de allowlist completa. |
+| P3 (parcialmente implementado) | Automatizar calidad | CI por Pull Request, lint y typecheck en backend/frontend implementados; ampliar pruebas de admin/sync y evaluar formato automático. |
+| P3 (parcialmente implementado) | Mejorar mantenibilidad | `README` y documentación técnica actualizados con scripts de seed y panel admin; falta documentar contratos API individuales y scripts raíz. |
 | P3 | Revisar dependencias | `@stripe/react-stripe-js` aparece declarada pero no se usa; mantener dependencias solo si la integración futura la requiere. |
 
 ---
