@@ -26,3 +26,11 @@ export const validateParams = (schema) => (req, _res, next) => {
   req.params = result.data;
   return next();
 };
+
+export const validateQuery = (schema) => (req, _res, next) => {
+  const result = schema.safeParse(req.query);
+  if (!result.success) return next(validationError(result.error));
+
+  req.validatedQuery = result.data;
+  return next();
+};

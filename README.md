@@ -15,7 +15,8 @@ Aplicación web de comercio electrónico construida con React y Node.js. Incluye
 | Autenticación | JSON Web Token (JWT) y bcryptjs para el hash de contraseñas. |
 | Pagos | Stripe Checkout mediante Stripe Node y Stripe.js. |
 | Interfaz | React, Tailwind CSS, componentes locales reutilizables y diseño responsive. |
-| Diseño frontend | Tailwind CSS 3 con tokens visuales reutilizables y componentes piloto. |
+| Administración | Dashboard independiente bajo `/admin`, protegido por JWT y rol `admin`. |
+| Diseño frontend | Tailwind CSS 3 con paleta marfil/grafito/ámbar, tipografía DM Sans + Fraunces y utilidades reutilizables. |
 
 El frontend está en [`frontend/`](./frontend/) y el servidor/API en [`backend/`](./backend/). Sus dependencias y scripts se declaran de forma independiente en [`frontend/package.json`](./frontend/package.json) y [`backend/package.json`](./backend/package.json).
 
@@ -169,11 +170,29 @@ Las pruebas del backend simulan los modelos de MongoDB para no tocar la base loc
 | `backend/` | `npm test` | Ejecuta pruebas API aisladas con el runner nativo de Node.js; no requiere una base de datos. |
 | `backend/` | `npm run typecheck` | Verifica estrictamente los módulos backend migrados a TypeScript. |
 | `backend/` | `npm run admin:grant -- <email> --confirm-email=<mismo-email>` | Promueve una cuenta existente a administradora mediante acceso local a MongoDB. |
+| `backend/` | `npm run seed` | Siembra catálogo, usuarios y órdenes de demostración marcados con `source: seed`. |
+| `backend/` | `npm run seed:clear` | Elimina únicamente los datos de demostración. |
 | `frontend/` | `npm run dev` | Inicia el servidor de desarrollo de Vite. |
 | `frontend/` | `npm run lint` | Analiza el código del frontend y las reglas de React Hooks con ESLint. |
 | `frontend/` | `npm run build` | Genera el build de producción del frontend. |
 | `frontend/` | `npm run typecheck` | Verifica estrictamente los módulos frontend migrados a TypeScript. |
 | `frontend/` | `npm run preview` | Previsualiza localmente el build generado. |
+
+### Dashboard administrativo
+
+El dashboard está disponible en `/admin` y requiere una cuenta autenticada con rol `admin`.
+
+- Resumen: ingresos netos/brutos, reembolsos, órdenes pagadas, ticket promedio y clientes.
+- Órdenes: filtros por fecha y estado con paginación.
+- Clientes: nuevos, recurrentes y rendimiento por usuario registrado.
+- Productos: ventas y categorías por datos reales de los pedidos.
+- Pagos: estado de sesión, PaymentIntent, reembolsos y importes.
+- Reportes: página `/admin/reports` y exportación CSV paginada de todas las órdenes filtradas.
+- Stripe: sincronización histórica desde `POST /api/admin/payments/sync-historical`.
+
+No se generan ventas, clientes ni pedidos ficticios. El dashboard muestra estados vacíos hasta que existan datos reales en MongoDB o la sincronización encuentre órdenes reales de Stripe.
+
+Las rutas administrativas se protegen en el frontend y, especialmente, en el backend con `isAuth` e `isAdmin`. Variables sensibles como `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `JWT_SECRET` y `MONGO_URI` deben configurarse fuera del repositorio.
 
 ### Componentes visuales con Tailwind y shadcn/ui
 
@@ -188,6 +207,16 @@ El frontend usa Tailwind CSS 3 junto con componentes locales inspirados en shadc
 
 Login y registro son los componentes piloto migrados. Los formularios mantienen labels asociados, `aria-busy`, mensajes de error y estados de carga existentes.
 
+### Identidad visual y storefront premium
+
+Toda la web comparte la paleta marfil, grafito y ámbar definida en `frontend/tailwind.config.js` y `frontend/src/index.css`. Los alias anteriores `brand`, `ink`, `slate` y `gray` se mapean a esa paleta para unificar catálogo, fichas, formularios, checkout, estados, footer y panel admin sin cambiar su lógica. La interfaz usa DM Sans y los títulos `h1`/`h2` usan Fraunces, cargados en `frontend/index.html` con fallback del sistema.
+
+El encabezado es sticky e incluye barra promocional, navegación con anclas a `#colecciones` y `#beneficios`, acceso al carrito y menú móvil accesible.
+
+`frontend/src/pages/Home.jsx` compone `HeroCarousel`, `TrustStrip`, `CategoryGrid`, `FeaturedProducts`, `PromoBanner` y `AccountCta`. El carrusel se implementa con React y CSS, sin dependencias nuevas, y admite flechas, dots, swipe, teclado, autoplay y pausa por hover/foco. Los productos destacados consultan `/api/products`; la página muestra estados de carga, error, vacío y reintento.
+
+Las colecciones usan los SVG existentes en `frontend/public/images/`. Las CTAs de exploración llevan a `/products` sin filtros por query. `Products.jsx` conserva su catálogo y sus filtros actuales. El panel `/admin` comparte la misma identidad en sidebar, botones y gráfico, manteniendo tablas, filtros, exportación y sincronización intactos.
+
 v0 puede usarse externamente para generar propuestas de React/Tailwind, pero su salida debe revisarse y adaptarse manualmente antes de incorporarla. No se debe copiar código que introduzca Tailwind u otra biblioteca incompatible o que genere claves secretas. Los cambios generados deben pasar lint, typecheck y build.
 
 ### Otorgar rol de administrador
@@ -199,6 +228,24 @@ npm run admin:grant -- admin@example.com --confirm-email=admin@example.com
 ```
 
 El comando requiere `MONGO_URI` en `backend/.env`, actualiza una cuenta existente y no expone una ruta pública para otorgar privilegios. Después, cierra la sesión e inicia sesión de nuevo para recibir un JWT con el rol actualizado. Un cambio de `role` enviado durante el registro se ignora.
+
+Con Docker, ambos comandos se ejecutan dentro del contenedor:
+
+```powershell
+docker compose up -d --build
+docker compose run --rm backend npm run admin:grant -- admin@demo.cl --confirm-email=admin@demo.cl
+```
+
+### Datos de demostración
+
+`npm run seed` crea un catálogo realista (zapatillas, televisores y parlantes con precio, stock e imagen), cuatro clientes, una cuenta administradora y órdenes pagadas con reembolsos parciales/totales. Todo queda marcado con `source: seed` y puede eliminarse sin afectar datos reales:
+
+```powershell
+docker compose run --rm backend npm run seed
+docker compose run --rm backend npm run seed:clear
+```
+
+La cuenta de acceso es `admin@demo.cl` / `Admin123!`. Los IDs de Stripe de estas órdenes son de demostración (`cs_seed_demo_*`, `pi_seed_demo_*`): no existen en Stripe y la sincronización histórica no los modifica. Estas órdenes son datos de ejemplo visibles en el dashboard; en producción se debe ejecutar `seed:clear` y trabajar solo con pedidos reales o con la sincronización de Stripe.
 
 ## API disponible
 

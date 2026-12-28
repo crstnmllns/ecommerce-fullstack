@@ -4,6 +4,7 @@ import authRoutes from './routes/auth.js';
 import productRoutes from './routes/products.js';
 import paymentRoutes from './routes/payments.js';
 import stripeWebhookRoutes from './routes/stripeWebhook.js';
+import adminRoutes from './routes/admin.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { HttpError } from './errors/HttpError.js';
 import { config, validateConfig } from './config/config.ts';
@@ -59,6 +60,7 @@ app.get('/health/ready', readinessHandler);
 app.use('/api/auth', authRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/payments', paymentRoutes);
+app.use('/api/admin', adminRoutes);
 
 app.use((_req, _res, next) => {
   next(new HttpError(404, 'Ruta no encontrada.'));

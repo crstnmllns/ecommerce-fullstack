@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import User from '../src/models/User.js';
-import { config } from '../src/config/config.js';
+import { config } from '../src/config/config.ts';
 
 const [emailArgument, confirmationArgument] = process.argv.slice(2);
 const email = emailArgument?.trim();

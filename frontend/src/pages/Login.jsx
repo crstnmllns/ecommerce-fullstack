@@ -30,14 +30,15 @@ export default function Login() {
   };
 
   return (
-    <div className="ui-container flex min-h-[80vh] items-center justify-center py-8">
-      <Card className="w-full max-w-md">
+    <div className="ui-container flex min-h-[80vh] items-center justify-center py-12">
+      <Card className="w-full max-w-lg rounded-[1.75rem] border-sand-200 p-4 shadow-store sm:p-8">
         <CardHeader>
-          <h1 className="text-center text-2xl font-bold text-brand-700">Iniciar Sesión</h1>
+          <p className="ui-eyebrow text-center">Mi Tienda</p>
+          <h1 className="mt-2 text-center font-display text-3xl font-extrabold tracking-tight text-graphite-900">Iniciar Sesión</h1>
         </CardHeader>
         <CardContent>
           <form onSubmit={submit} aria-busy={isSubmitting} className="space-y-5">
-            {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+            {error && <p role="alert" className="ui-alert-error">{error}</p>}
             <div className="space-y-2">
               <Label htmlFor="login-email">Correo electrónico</Label>
               <Input

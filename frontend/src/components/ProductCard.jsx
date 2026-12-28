@@ -3,32 +3,32 @@ import { Button } from './ui/Button';
 
 export default function ProductCard({ product, onAdd, isDeleting, onEdit, onDelete, canManage }) {
   return (
-    <article className="group min-w-0 overflow-hidden rounded-card border border-slate-200 bg-white transition duration-300 hover:-translate-y-1 hover:border-slate-300 hover:shadow-card">
+    <article className="ui-store-card group min-w-0 overflow-hidden p-3 transition duration-300 hover:-translate-y-1 hover:border-accent-300 hover:shadow-store">
       <Link
         to={`/product/${product._id}`}
         aria-label={`Ver ${product.name}`}
-        className="block aspect-[4/5] overflow-hidden bg-slate-100"
+        className="block aspect-[4/5] overflow-hidden rounded-[1.25rem] bg-sand-100"
       >
         {product.imageURL ? (
           <img
             src={product.imageURL}
             alt={product.name}
-            className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
+            className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]"
           />
         ) : (
-          <div className="flex h-full items-center justify-center text-sm text-ink-500">Sin imagen</div>
+          <div className="flex h-full items-center justify-center text-sm text-graphite-500">Sin imagen</div>
         )}
       </Link>
-      <div className="p-4 sm:p-5">
+      <div className="px-2 py-4">
         <Link to={`/product/${product._id}`}>
-          <h2 className="line-clamp-2 text-base font-bold leading-snug text-ink-900 group-hover:text-brand-700">
+          <h2 className="line-clamp-2 font-display text-lg font-bold leading-snug text-graphite-900 group-hover:text-accent-700">
             {product.name}
           </h2>
         </Link>
         {product.description && (
-          <p className="mt-2 line-clamp-2 text-sm leading-6 text-ink-500">{product.description}</p>
+          <p className="mt-2 line-clamp-2 text-sm leading-6 text-graphite-500">{product.description}</p>
         )}
-        <p className="mt-4 text-lg font-black tracking-tight text-ink-900">
+        <p className="mt-4 text-xl font-black tracking-tight text-graphite-900">
           ${Number(product.price).toLocaleString()}
         </p>
         <Button type="button" onClick={() => onAdd(product)} className="mt-4 w-full">

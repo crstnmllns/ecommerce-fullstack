@@ -152,16 +152,16 @@ export default function ProductForm() {
 
   return (
     <main className="ui-container flex-1 py-10 sm:py-14">
-      <Card className="mx-auto max-w-2xl">
+      <Card className="mx-auto max-w-2xl rounded-[1.75rem] border-sand-200 shadow-store">
         <CardContent className="p-6 sm:p-8">
-      <p className="mb-3 text-xs font-bold uppercase tracking-[0.18em] text-brand-700">
+      <p className="ui-eyebrow mb-3">
         {isEdit ? 'Administración' : 'Nuevo ingreso'}
       </p>
       <h1 className="ui-page-heading text-3xl">
         {isEdit ? 'Editar Producto' : 'Nuevo Producto'}
       </h1>
       <form onSubmit={handleSubmit} className="mt-7 space-y-5">
-        {submitError && <p role="alert" className="text-sm text-red-600">{submitError}</p>}
+        {submitError && <p role="alert" className="ui-alert-error">{submitError}</p>}
         {Object.entries(fieldLabels).map(([field, label]) => (
           <div key={field} className="space-y-1">
             <Label htmlFor={`product-${field}`}>{label}</Label>

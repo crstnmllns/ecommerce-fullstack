@@ -12,7 +12,9 @@
     "dev": "tsx watch src/server.js",
     "test": "node --import tsx --test",
     "typecheck": "tsc --noEmit",
-    "admin:grant": "node scripts/grant-admin.js",
+    "admin:grant": "tsx scripts/grant-admin.js",
+    "seed": "tsx scripts/seed.js",
+    "seed:clear": "tsx scripts/seed.js --clear",
     "lint": "eslint src test"
   },
   "dependencies": {

@@ -84,6 +84,7 @@ const buildCheckoutItems = async (items) => {
     return {
       productId: product._id,
       name: product.name,
+      category: product.category || 'Sin categoría',
       unitPrice: product.price,
       quantity,
       subtotal
@@ -116,7 +117,7 @@ export const createCheckoutSession = async (
   assertCheckoutInfrastructure();
   const { orderItems, totalAmount, lineItems } = await buildCheckoutItems(items);
   const client = stripeClient || getStripeClient();
-  const order = new Order({ items: orderItems, totalAmount, currency: 'CLP', status: 'pending' });
+  const order = new Order({ items: orderItems, totalAmount, netAmount: totalAmount, currency: 'CLP', status: 'pending' });
   await order.save();
 
   let session;

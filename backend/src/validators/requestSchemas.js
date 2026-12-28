@@ -19,6 +19,7 @@ export const loginSchema = z.object({
 const productFields = {
   name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(2000),
+  category: z.string().trim().min(1).max(100),
   price: z.number().int().positive(),
   imageURL: z.string().trim().max(2048),
   stock: z.number().int().nonnegative()
@@ -27,6 +28,7 @@ const productFields = {
 export const createProductSchema = z.strictObject({
   name: productFields.name,
   description: productFields.description.optional(),
+  category: productFields.category.optional(),
   price: productFields.price,
   imageURL: productFields.imageURL.optional(),
   stock: productFields.stock.optional()
@@ -35,6 +37,7 @@ export const createProductSchema = z.strictObject({
 export const updateProductSchema = z.strictObject({
   name: productFields.name.optional(),
   description: productFields.description.optional(),
+  category: productFields.category.optional(),
   price: productFields.price.optional(),
   imageURL: productFields.imageURL.optional(),
   stock: productFields.stock.optional()
@@ -55,4 +58,29 @@ export const checkoutSchema = z.strictObject({
     productId: objectIdSchema,
     quantity: z.number().int().min(1).max(MAX_CHECKOUT_QUANTITY)
   })).min(1).max(MAX_CHECKOUT_ITEMS)
+});
+
+const adminDateSchema = z.string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'La fecha debe tener formato YYYY-MM-DD.')
+  .refine((value) => {
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  }, 'La fecha no es válida.');
+
+const adminPageSchema = z.coerce.number().int().min(1);
+
+export const adminQuerySchema = z.strictObject({
+  from: adminDateSchema.optional(),
+  to: adminDateSchema.optional(),
+  period: z.enum(['day', 'week', 'month', 'year']).optional(),
+  status: z.enum(['pending', 'paid', 'failed', 'expired']).optional(),
+  paymentStatus: z.enum([
+    'not_started', 'processing', 'succeeded', 'failed', 'canceled', 'refunded', 'partially_refunded'
+  ]).optional(),
+  refundStatus: z.enum(['none', 'partial', 'refunded']).optional(),
+  page: adminPageSchema.optional(),
+  limit: adminPageSchema.max(100).optional()
+}).refine(({ from, to }) => !from || !to || from <= to, {
+  message: 'La fecha "from" no puede ser posterior a "to".',
+  path: ['from']
 });

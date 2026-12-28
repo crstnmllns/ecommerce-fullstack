@@ -72,29 +72,29 @@ export default function Checkout() {
   return (
     <main className="ui-container flex-1 py-10 sm:py-14" aria-busy={isProcessing}>
       <div className="mb-8">
-        <p className="mb-3 text-xs font-bold uppercase tracking-[0.18em] text-brand-700">Compra segura</p>
+        <p className="ui-eyebrow mb-3">Compra segura</p>
         <h1 className="ui-page-heading">Tu carrito</h1>
       </div>
-      {error && <p role="alert" className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="ui-alert-error mb-5">{error}</p>}
 
       {items.length === 0 ? (
-        <Card className="mx-auto max-w-xl p-10 text-center">
-          <p role="status" className="text-ink-500">Tu carrito está vacío.</p>
-          <Link to="/products" className="ui-button-primary mt-6">Ir al catálogo</Link>
+        <Card className="mx-auto max-w-xl rounded-[1.75rem] border-sand-200 p-10 text-center shadow-store">
+          <p role="status" className="ui-store-muted">Tu carrito está vacío.</p>
+          <Link to="/products" className="ui-button-accent mt-6">Ir al catálogo</Link>
         </Card>
       ) : (
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
-          <Card>
-          <CardContent className="divide-y divide-slate-100 p-0">
+          <Card className="rounded-[1.75rem] border-sand-200 shadow-store">
+          <CardContent className="divide-y divide-sand-100 p-0">
           <ul>
             {items.map(i => (
               <li key={i._id} className="flex items-center justify-between gap-4 px-5 py-5 sm:px-6">
                 <div className="min-w-0">
-                  <p className="truncate font-bold text-ink-900">{i.name}</p>
-                  <p className="mt-1 text-sm text-ink-500">Cantidad: {i.qty}</p>
+                  <p className="truncate font-display text-lg font-bold text-graphite-900">{i.name}</p>
+                  <p className="mt-1 text-sm text-graphite-500">Cantidad: {i.qty}</p>
                 </div>
                 <div className="flex shrink-0 items-center gap-4">
-                  <span className="font-bold">${(i.price * i.qty).toLocaleString()}</span>
+                  <span className="font-bold text-graphite-900">${(i.price * i.qty).toLocaleString()}</span>
                   <Button
                     type="button"
                     variant="ghost"
@@ -108,11 +108,11 @@ export default function Checkout() {
           </ul>
           </CardContent>
           </Card>
-          <aside className="h-fit rounded-card border border-slate-200 bg-white p-6 shadow-card lg:sticky lg:top-24">
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-ink-500">Resumen</p>
-            <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-5">
-              <span className="font-semibold text-ink-700">Total</span>
-              <span className="text-2xl font-black">${total.toLocaleString()}</span>
+          <aside className="h-fit rounded-[1.75rem] border border-sand-200 bg-white p-6 shadow-store lg:sticky lg:top-28">
+            <p className="ui-eyebrow">Resumen</p>
+            <div className="mt-5 flex items-center justify-between border-t border-sand-100 pt-5">
+              <span className="font-semibold text-graphite-700">Total</span>
+              <span className="font-display text-2xl font-extrabold text-accent-700">${total.toLocaleString()}</span>
             </div>
           <Button
             type="button"
