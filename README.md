@@ -16,7 +16,7 @@ Aplicación web de comercio electrónico construida con React y Node.js. Incluye
 | Pagos | Stripe Checkout mediante Stripe Node y Stripe.js. |
 | Interfaz | React, Tailwind CSS, componentes locales reutilizables y diseño responsive. |
 | Administración | Dashboard independiente bajo `/admin`, protegido por JWT y rol `admin`. |
-| Diseño frontend | Tailwind CSS 3 con tokens visuales reutilizables y componentes piloto. |
+| Diseño frontend | Tailwind CSS 3 con paleta marfil/grafito/ámbar, tipografía DM Sans + Fraunces y utilidades reutilizables. |
 
 El frontend está en [`frontend/`](./frontend/) y el servidor/API en [`backend/`](./backend/). Sus dependencias y scripts se declaran de forma independiente en [`frontend/package.json`](./frontend/package.json) y [`backend/package.json`](./backend/package.json).
 
@@ -206,6 +206,16 @@ El frontend usa Tailwind CSS 3 junto con componentes locales inspirados en shadc
 `frontend/components.json` conserva la configuración local del ecosistema shadcn. El alias `@/` apunta a `frontend/src` en Vite y TypeScript.
 
 Login y registro son los componentes piloto migrados. Los formularios mantienen labels asociados, `aria-busy`, mensajes de error y estados de carga existentes.
+
+### Identidad visual y storefront premium
+
+Toda la web comparte la paleta marfil, grafito y ámbar definida en `frontend/tailwind.config.js` y `frontend/src/index.css`. Los alias anteriores `brand`, `ink`, `slate` y `gray` se mapean a esa paleta para unificar catálogo, fichas, formularios, checkout, estados, footer y panel admin sin cambiar su lógica. La interfaz usa DM Sans y los títulos `h1`/`h2` usan Fraunces, cargados en `frontend/index.html` con fallback del sistema.
+
+El encabezado es sticky e incluye barra promocional, navegación con anclas a `#colecciones` y `#beneficios`, acceso al carrito y menú móvil accesible.
+
+`frontend/src/pages/Home.jsx` compone `HeroCarousel`, `TrustStrip`, `CategoryGrid`, `FeaturedProducts`, `PromoBanner` y `AccountCta`. El carrusel se implementa con React y CSS, sin dependencias nuevas, y admite flechas, dots, swipe, teclado, autoplay y pausa por hover/foco. Los productos destacados consultan `/api/products`; la página muestra estados de carga, error, vacío y reintento.
+
+Las colecciones usan los SVG existentes en `frontend/public/images/`. Las CTAs de exploración llevan a `/products` sin filtros por query. `Products.jsx` conserva su catálogo y sus filtros actuales. El panel `/admin` comparte la misma identidad en sidebar, botones y gráfico, manteniendo tablas, filtros, exportación y sincronización intactos.
 
 v0 puede usarse externamente para generar propuestas de React/Tailwind, pero su salida debe revisarse y adaptarse manualmente antes de incorporarla. No se debe copiar código que introduzca Tailwind u otra biblioteca incompatible o que genere claves secretas. Los cambios generados deben pasar lint, typecheck y build.
 

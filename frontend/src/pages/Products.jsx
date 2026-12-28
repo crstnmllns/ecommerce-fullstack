@@ -52,8 +52,8 @@ export default function Products() {
 
   return (
     <main className="flex-1">
-      <div className="ui-container py-10 sm:py-14">
-      <div className="mb-8 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+      <div className="ui-container py-12 sm:py-16">
+      <div className="mb-10 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <SectionHeading
           eyebrow="Colección"
           title="Nuestros Productos"
@@ -63,22 +63,22 @@ export default function Products() {
         {user && (
           <Link
             to="/products/new"
-            className="ui-button-primary w-full sm:w-auto"
+            className="ui-button-accent w-full sm:w-auto"
           >
             Crear Producto
           </Link>
         )}
       </div>
 
-      {actionError && <p role="alert" className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{actionError}</p>}
+      {actionError && <p role="alert" className="ui-alert-error mb-5">{actionError}</p>}
       {isLoading ? (
         <div role="status" className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {Array.from({ length: 4 }).map((_, index) => (
-            <div key={index} className="h-96 animate-pulse rounded-card bg-slate-100" />
+            <div key={index} className="h-96 animate-pulse rounded-[1.75rem] bg-sand-100" />
           ))}
         </div>
       ) : loadError ? (
-        <div className="ui-card mx-auto max-w-xl space-y-4 p-8 text-center">
+        <div className="ui-store-card mx-auto max-w-xl space-y-4 p-8 text-center">
           <p role="alert" className="text-red-700">{loadError}</p>
           <Button
             type="button"
@@ -88,8 +88,8 @@ export default function Products() {
           </Button>
         </div>
       ) : list.length === 0 ? (
-        <div className="ui-card mx-auto max-w-xl p-10 text-center">
-          <p role="status" className="text-ink-500">No hay productos disponibles por ahora.</p>
+        <div className="ui-store-card mx-auto max-w-xl p-10 text-center">
+          <p role="status" className="ui-store-muted">No hay productos disponibles por ahora.</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-8 lg:grid-cols-3 xl:grid-cols-4">

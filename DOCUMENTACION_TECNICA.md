@@ -146,13 +146,14 @@ El proxy de `frontend/vite.config.js` reenvía `/api` a `http://localhost:5000`,
 |---|---|
 | `frontend/src/main.jsx` | Punto de entrada; crea el root React, monta `BrowserRouter`, `App` y CSS global. |
 | `frontend/src/App.jsx` | Define proveedores globales, encabezado y rutas de páginas. |
-| `frontend/src/components/Header.jsx` | Marca, enlaces de navegación, contador de artículos y acciones de sesión. |
+| `frontend/src/components/Header.jsx` | Barra promocional, marca, navegación con anclas, buscador/carrito, acciones de sesión y menú móvil accesible. |
 | `frontend/src/context/AuthContext.jsx` | Estado y acciones de autenticación compartidos. |
 | `frontend/src/context/CartContext.jsx` | Estado y operaciones del carrito compartidos. |
 | `frontend/src/services/api.js` | Crea una instancia Axios con base URL de entorno. |
+| `frontend/src/components/home/` | Carrusel, beneficios, colecciones, destacados, banner y CTA de cuenta de la home. |
 | `frontend/src/pages/` | Pantallas de inicio, catálogo, detalle, formularios, perfil y estados del checkout. |
-| `frontend/src/index.css` | Carga las capas base, componentes y utilidades de Tailwind. |
-| `frontend/tailwind.config.js` | Define los archivos que Tailwind debe inspeccionar. |
+| `frontend/src/index.css` | Carga las capas base, componentes, utilidades y estilos storefront de Tailwind. |
+| `frontend/tailwind.config.js` | Define los archivos inspeccionados y los tokens de la paleta storefront. |
 | `frontend/vite.config.js` | Habilita plugin React y proxy de desarrollo para `/api`. |
 
 ### Montaje, rutas y navegación
@@ -165,12 +166,12 @@ No se observa un componente de ruta protegida: rutas de perfil/formulario se pue
 
 - `AuthContext` expone `user`, `login`, `signup`, `logout` e `isLoading`. Mantiene el token en `localStorage`, consulta `/api/auth/me` al iniciar y configura el header Authorization de Axios. Logout elimina token, usuario y header.
 - `CartContext` mantiene `items`, `addToCart`, `removeFromCart`, `total` e `itemCount`. Si se añade de nuevo un producto con el mismo `_id`, incrementa su propiedad `qty`; `itemCount` suma las cantidades.
-- `Header` reutiliza esos contextos y presenta `itemCount` como cantidad de unidades en el carrito.
+- `Header` reutiliza esos contextos, presenta `itemCount` como cantidad de unidades en el carrito y mantiene navegación sticky con anclas, buscador, acciones de sesión y menú móvil.
 - El carrito sigue siendo temporal y se pierde al recargar. Si hay un token guardado, `AuthContext` consulta `GET /api/auth/me` para restaurar el usuario vigente; si el token es inválido o la cuenta ya no existe, limpia token y header. Mientras valida la sesión, expone `isLoading`.
 
 ### Páginas
 
-- `frontend/src/pages/Home.jsx`: bienvenida y enlace al catálogo.
+- `frontend/src/pages/Home.jsx`: compone carrusel, beneficios, colecciones, productos destacados, banner y CTA de cuenta; resuelve el hash de la URL con scroll accesible.
 - `frontend/src/pages/Products.jsx`: obtiene la lista, muestra tarjetas, permite agregar al carrito y, si `user` existe, ofrece crear/editar/eliminar.
 - `frontend/src/pages/ProductDetail.jsx`: consulta producto por ID, muestra imagen/descripción/precio y acciones de carrito y mantenimiento.
 - `frontend/src/pages/ProductForm.jsx`: un formulario único para crear y editar, con precarga por ID. Convierte `price` y `stock` a números antes de enviar.
@@ -198,7 +199,11 @@ Este total sirve para presentar la interfaz, pero no debe ser fuente autoritativ
 
 Se usan utilidades Tailwind directamente en JSX, por ejemplo `grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4` en `frontend/src/pages/Products.jsx`, además de contenedores flexibles y breakpoints en la vista de detalle. La intención es adaptar catálogo y producto a distintos tamaños.
 
-En `frontend/src/components/Header.jsx`, el botón del menú controla la navegación móvil con `aria-expanded` y `aria-controls`. Los enlaces permiten navegación por teclado; Escape cierra el menú y devuelve el foco al botón. La navegación de escritorio permanece visible desde el breakpoint `md`.
+Los tokens `canvas`, `sand`, `graphite` y `accent` en `frontend/tailwind.config.js` son la base visual de toda la web; `brand`, `ink`, `slate` y `gray` se reasignan a esa paleta para unificar los componentes anteriores sin alterar su comportamiento. `frontend/index.html` carga DM Sans para interfaz y Fraunces para `h1`/`h2`, con fallback del sistema, y `frontend/src/index.css` agrupa utilidades `ui-*`, `ui-store-*`, `ui-eyebrow` y `ui-alert-error`. El sidebar admin y `SalesChart` también usan la nueva paleta.
+
+`HeroCarousel` usa `role="region"`, `role="tabpanel"`, `role="tablist"`, `aria-selected` y `aria-live` mientras está en pausa, además de flechas, dots, swipe y teclado; pausa el autoplay al interactuar y respeta `prefers-reduced-motion`.
+
+En `frontend/src/components/Header.jsx`, el botón del menú controla la navegación móvil con `aria-expanded` y `aria-controls`. Los enlaces permiten navegación por teclado; Escape cierra el menú y devuelve el foco al botón. La navegación de escritorio permanece visible desde el breakpoint `lg`.
 
 Los formularios de login, registro y producto usan etiquetas `label` asociadas a sus campos, nombres/autocompletado semánticos cuando corresponde y foco visible. El catálogo adapta sus acciones a una columna en pantallas estrechas y mantiene controles con nombres accesibles que incluyen el producto.
 

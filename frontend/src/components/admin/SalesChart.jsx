@@ -19,8 +19,8 @@ export default function SalesChart({ data = [], period = 'day' }) {
       <svg viewBox={`0 0 ${width} ${height}`} className="min-w-[600px] w-full" role="img" aria-label={`Ventas por ${period}`}>
         <defs>
           <linearGradient id="salesArea" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#4f46e5" stopOpacity="0.22" />
-            <stop offset="100%" stopColor="#4f46e5" stopOpacity="0" />
+            <stop offset="0%" stopColor="#b4651e" stopOpacity="0.22" />
+            <stop offset="100%" stopColor="#b4651e" stopOpacity="0" />
           </linearGradient>
         </defs>
         {[0, 0.25, 0.5, 0.75, 1].map((ratio) => (
@@ -30,7 +30,7 @@ export default function SalesChart({ data = [], period = 'day' }) {
             x2={width - padding}
             y1={height - padding - ratio * (height - padding * 2)}
             y2={height - padding - ratio * (height - padding * 2)}
-            stroke="#e2e8f0"
+            stroke="#e8d9c3"
             strokeWidth="1"
           />
         ))}
@@ -44,7 +44,7 @@ export default function SalesChart({ data = [], period = 'day' }) {
           <polyline
             points={polyline}
             fill="none"
-            stroke="#4f46e5"
+            stroke="#b4651e"
             strokeWidth="3"
             strokeLinejoin="round"
             strokeLinecap="round"
@@ -52,8 +52,8 @@ export default function SalesChart({ data = [], period = 'day' }) {
         )}
         {points.map((point) => (
           <g key={point._id}>
-            <circle cx={point.x} cy={point.y} r="4" fill="#fff" stroke="#4f46e5" strokeWidth="3" />
-            <text x={point.x} y={height - 4} textAnchor="middle" fill="#64748b" fontSize="10">
+            <circle cx={point.x} cy={point.y} r="4" fill="#fff" stroke="#b4651e" strokeWidth="3" />
+            <text x={point.x} y={height - 4} textAnchor="middle" fill="#5f5b56" fontSize="10">
               {String(point._id).slice(0, period === 'year' ? 4 : 10)}
             </text>
           </g>

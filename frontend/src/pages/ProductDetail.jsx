@@ -94,25 +94,25 @@ export default function ProductDetail() {
 
   return (
     <main className="ui-container flex-1 py-8 sm:py-12">
-      <Link to="/products" className="mb-6 inline-flex text-sm font-semibold text-ink-500 hover:text-brand-700">
+      <Link to="/products" className="mb-6 inline-flex text-sm font-bold text-graphite-500 hover:text-accent-700">
         ← Volver al catálogo
       </Link>
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(320px,.85fr)] lg:items-start">
-      <div className="overflow-hidden rounded-card border border-slate-200 bg-slate-100">
+      <div className="ui-store-card overflow-hidden border border-sand-200 bg-sand-100 p-3">
         <img
           src={prod.imageURL}
           alt={prod.name}
-          className="aspect-[4/5] h-full w-full object-cover"
+          className="aspect-[4/5] h-full w-full rounded-[1.25rem] object-cover"
         />
       </div>
-      <section className="lg:sticky lg:top-24">
-        <p className="mb-3 text-xs font-bold uppercase tracking-[0.18em] text-brand-700">Producto</p>
-        <h1 className="text-3xl font-black tracking-tight text-ink-900 sm:text-4xl">{prod.name}</h1>
-        {prod.description && <p className="mt-5 leading-7 text-ink-500">{prod.description}</p>}
-        <p className="mt-7 text-3xl font-black tracking-tight text-ink-900">
+      <section className="ui-store-card p-6 sm:p-8 lg:sticky lg:top-28">
+        <p className="ui-eyebrow mb-3">Producto</p>
+        <h1 className="font-display text-3xl font-extrabold tracking-tight text-graphite-900 sm:text-4xl">{prod.name}</h1>
+        {prod.description && <p className="mt-5 leading-7 text-graphite-500">{prod.description}</p>}
+        <p className="mt-7 text-3xl font-black tracking-tight text-accent-700">
           ${prod.price.toLocaleString()}
         </p>
-        {actionError && <p role="alert" className="mt-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{actionError}</p>}
+        {actionError && <p role="alert" className="ui-alert-error mt-5">{actionError}</p>}
         <Button
           type="button"
           onClick={() => addToCart(prod)}
