@@ -17,6 +17,7 @@ export default function Products() {
   const [isDeleting, setIsDeleting] = useState(false);
   const { addToCart } = useContext(CartContext);
   const { user } = useContext(AuthContext);
+  const isAdmin = user?.role === 'admin';
   const navigate = useNavigate();
 
   const loadProducts = useCallback(async () => {
@@ -60,7 +61,7 @@ export default function Products() {
           description="Selecciona tu próximo producto y agrégalo al carrito."
         />
 
-        {user && (
+        {isAdmin && (
           <Link
             to="/products/new"
             className="ui-button-accent w-full sm:w-auto"
@@ -98,7 +99,7 @@ export default function Products() {
               key={p._id}
               product={p}
               onAdd={addToCart}
-              canManage={Boolean(user)}
+              canManage={isAdmin}
               isDeleting={isDeleting}
               onEdit={() => navigate(`/products/${p._id}/edit`)}
               onDelete={() => handleDelete(p._id)}
