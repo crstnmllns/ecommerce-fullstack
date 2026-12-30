@@ -98,7 +98,7 @@
 - GitHub Actions runs lint, backend tests, typecheck, frontend lint/typecheck/tests and production build on pull requests and pushes to `main`.
 - Auth forms, catalog, product detail/form, checkout and admin pages use inline loading/error states; recoverable errors use `getApiErrorMessage`. Preserve these patterns.
 - Product form `category` is optional in the backend schema with a default in Mongoose; description/imageURL/stock are also optional on create.
-- `@stripe/react-stripe-js` and `nodemon` are currently declared but unused by active scripts; keep in mind when cleaning manifests.
+- `@stripe/stripe-js` is the only Stripe browser dependency; keep frontend and backend manifests free of unused packages and lockfiles in sync.
 - `Success.jsx`/`Cancel.jsx` and order status checks are hardened against foreign `orderId` values and stale sessions; keep this behavior.
 - No structured logging, Helmet/CSP or distributed rate-limit store is configured.
 

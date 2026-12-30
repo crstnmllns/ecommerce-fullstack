@@ -46,15 +46,15 @@ export default function AdminOrders() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-700">Administración</p>
-        <h1 className="mt-2 text-3xl font-black tracking-tight text-ink-900">Órdenes</h1>
+        <p className="text-xs font-bold uppercase tracking-[0.16em] text-accent-700">Administración</p>
+        <h1 className="mt-2 text-3xl font-black tracking-tight text-graphite-900">Órdenes</h1>
       </div>
       <AdminFilters filters={filters} onChange={(patch) => updateFilters({ ...patch, page: 1 })}>
         <select
           aria-label="Estado"
           value={filters.status || ''}
           onChange={(event) => updateFilters({ status: event.target.value, page: 1 })}
-          className="h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm"
+          className="h-11 rounded-lg border border-sand-300 bg-white px-3 text-sm"
         >
           <option value="">Todos los estados</option>
           <option value="pending">Pendiente</option>
@@ -72,7 +72,7 @@ export default function AdminOrders() {
         emptyMessage="No hay órdenes en el período seleccionado."
       />
       <div className="flex items-center justify-between">
-        <p className="text-sm text-ink-500">
+        <p className="text-sm text-graphite-500">
           Página {data.pagination.page} de {pages} · {data.pagination.total || 0} órdenes
         </p>
         <div className="flex gap-2">

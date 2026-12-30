@@ -63,8 +63,8 @@ export default function AdminReports() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-700">Administración</p>
-        <h1 className="mt-2 text-3xl font-black tracking-tight text-ink-900">Reportes</h1>
+        <p className="text-xs font-bold uppercase tracking-[0.16em] text-accent-700">Administración</p>
+        <h1 className="mt-2 text-3xl font-black tracking-tight text-graphite-900">Reportes</h1>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -73,7 +73,7 @@ export default function AdminReports() {
             aria-label="Periodo"
             value={filters.period}
             onChange={(event) => updateFilters({ period: event.target.value })}
-            className="h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm"
+            className="h-11 rounded-lg border border-sand-300 bg-white px-3 text-sm"
           >
             <option value="day">Día</option>
             <option value="week">Semana</option>
@@ -84,7 +84,7 @@ export default function AdminReports() {
         <Button type="button" variant="outline" onClick={handleExport}>Exportar CSV</Button>
       </div>
 
-      {exportMessage && <p role="status" className="rounded-lg border border-brand-100 bg-brand-50 px-4 py-3 text-sm text-brand-700">{exportMessage}</p>}
+      {exportMessage && <p role="status" className="rounded-lg border border-accent-100 bg-accent-50 px-4 py-3 text-sm text-accent-700">{exportMessage}</p>}
       {exportError && <p role="alert" className="ui-alert-error">{exportError}</p>}
       {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 
@@ -96,11 +96,11 @@ export default function AdminReports() {
 
       <div className="grid gap-6 xl:grid-cols-2">
         <section>
-          <h2 className="mb-3 text-lg font-black text-ink-900">Órdenes por estado</h2>
+          <h2 className="mb-3 text-lg font-black text-graphite-900">Órdenes por estado</h2>
           <AdminTable columns={statusColumns} rows={statusRows} loading={loading} emptyMessage="Sin órdenes en el período." />
         </section>
         <section>
-          <h2 className="mb-3 text-lg font-black text-ink-900">Ventas por categoría</h2>
+          <h2 className="mb-3 text-lg font-black text-graphite-900">Ventas por categoría</h2>
           <AdminTable
             columns={[
               { key: '_id', label: 'Categoría', className: 'px-5 py-4 font-semibold' },

@@ -204,13 +204,13 @@ El frontend usa Tailwind CSS 3 junto con componentes locales inspirados en shadc
 - `Input`: campo textual consistente con estados de foco y deshabilitado.
 - `Label`: etiqueta accesible asociable a controles mediante `htmlFor`.
 
-`frontend/components.json` conserva la configuración local del ecosistema shadcn. El alias `@/` apunta a `frontend/src` en Vite y TypeScript.
+Los componentes son locales y no dependen de la CLI ni de variables CSS de shadcn; no se mantiene `components.json`. El alias `@/` apunta a `frontend/src` en Vite y TypeScript.
 
 Login y registro son los componentes piloto migrados. Los formularios mantienen labels asociados, `aria-busy`, mensajes de error y estados de carga existentes.
 
 ### Identidad visual y storefront premium
 
-Toda la web comparte la paleta marfil, grafito y ámbar definida en `frontend/tailwind.config.js` y `frontend/src/index.css`. Los alias anteriores `brand`, `ink`, `slate` y `gray` se mapean a esa paleta para unificar catálogo, fichas, formularios, checkout, estados, footer y panel admin sin cambiar su lógica. La interfaz usa DM Sans y los títulos `h1`/`h2` usan Fraunces, cargados en `frontend/index.html` con fallback del sistema.
+Toda la web comparte la paleta marfil, grafito y ámbar definida en `frontend/tailwind.config.js` y `frontend/src/index.css` mediante los tokens canónicos `canvas`, `sand`, `graphite` y `accent`; no existen alias de paleta duplicados. Las utilidades `ui-*` cubren botones, títulos, textos, tarjetas y alertas compartidas entre catálogo, fichas, formularios, checkout, estados, footer y panel admin. La interfaz usa DM Sans y los títulos `h1`/`h2` usan Fraunces, cargados en `frontend/index.html` con fallback del sistema.
 
 El encabezado es sticky e incluye barra promocional, navegación con anclas a `#colecciones` y `#beneficios`, acceso al carrito y menú móvil accesible.
 

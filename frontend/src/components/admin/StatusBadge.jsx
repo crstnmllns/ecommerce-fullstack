@@ -27,18 +27,18 @@ const tones = {
   processing: 'border-amber-200 bg-amber-50 text-amber-700',
   conflict: 'border-amber-200 bg-amber-50 text-amber-700',
   failed: 'border-red-200 bg-red-50 text-red-700',
-  canceled: 'border-slate-200 bg-slate-100 text-slate-600',
-  expired: 'border-slate-200 bg-slate-100 text-slate-600',
-  none: 'border-slate-200 bg-slate-100 text-slate-600',
-  not_started: 'border-slate-200 bg-slate-100 text-slate-600',
-  not_applied: 'border-slate-200 bg-slate-100 text-slate-600'
+  canceled: 'border-sand-200 bg-sand-100 text-graphite-500',
+  expired: 'border-sand-200 bg-sand-100 text-graphite-500',
+  none: 'border-sand-200 bg-sand-100 text-graphite-500',
+  not_started: 'border-sand-200 bg-sand-100 text-graphite-500',
+  not_applied: 'border-sand-200 bg-sand-100 text-graphite-500'
 };
 
 export default function StatusBadge({ value }) {
-  if (!value) return <span className="text-ink-500">-</span>;
+  if (!value) return <span className="text-graphite-500">-</span>;
 
   return (
-    <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${tones[value] || 'border-slate-200 bg-slate-100 text-slate-600'}`}>
+    <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${tones[value] || 'border-sand-200 bg-sand-100 text-graphite-500'}`}>
       {labels[value] || value}
     </span>
   );

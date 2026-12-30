@@ -79,9 +79,9 @@ export default function SignUp() {
             <Button type="submit" className="w-full" disabled={isSubmitting}>
               {isSubmitting ? 'Creando cuenta...' : 'Registrarse'}
             </Button>
-            <p className="text-center text-gray-600">
+            <p className="text-center text-graphite-500">
               ¿Ya tienes cuenta?{' '}
-              <Link to="/login" className="text-brand-700 hover:underline">
+              <Link to="/login" className="text-accent-700 hover:underline">
                 Inicia sesión
               </Link>
             </p>

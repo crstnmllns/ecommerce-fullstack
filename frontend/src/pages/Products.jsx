@@ -175,7 +175,7 @@ export default function Products() {
         </div>
       ) : list.length === 0 ? (
         <div className="ui-store-card mx-auto max-w-xl p-10 text-center">
-          <p role="status" className="ui-store-muted">
+          <p role="status" className="ui-muted-text">
             {query || category
               ? 'No encontramos productos para esos filtros.'
               : 'No hay productos disponibles por ahora.'}
