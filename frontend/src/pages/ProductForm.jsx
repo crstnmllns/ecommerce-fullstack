@@ -29,6 +29,11 @@ export default function ProductForm() {
   });
 
   useEffect(() => {
+    if (isLoading) return undefined;
+    if (!user || user.role !== 'admin') {
+      setIsLoadingProduct(false);
+      return undefined;
+    }
     if (!isEdit) {
       setLoadError('');
       setIsNotFound(false);
@@ -67,7 +72,7 @@ export default function ProductForm() {
     return () => {
       active = false;
     };
-  }, [id, isEdit, reloadKey]);
+  }, [id, isEdit, isLoading, reloadKey, user]);
 
   if (isLoading) {
     return <StatusState eyebrow="Cuenta" title="Verificando sesión..." />;
@@ -82,6 +87,19 @@ export default function ProductForm() {
         tone="danger"
         actionLabel="Iniciar sesión"
         actionTo="/login"
+      />
+    );
+  }
+
+  if (user.role !== 'admin') {
+    return (
+      <StatusState
+        eyebrow="Cuenta"
+        title="Acceso denegado"
+        description="Se requiere una cuenta administradora para gestionar productos."
+        tone="danger"
+        actionLabel="Volver al catálogo"
+        actionTo="/products"
       />
     );
   }

@@ -19,6 +19,7 @@ export default function ProductDetail() {
   const [reloadKey, setReloadKey] = useState(0);
   const { addToCart } = useContext(CartContext);
   const { user } = useContext(AuthContext);
+  const isAdmin = user?.role === 'admin';
 
   useEffect(() => {
     let active = true;
@@ -121,7 +122,7 @@ export default function ProductDetail() {
           Añadir al carrito
         </Button>
 
-        {user && (
+        {isAdmin && (
           <div className="mt-3 grid grid-cols-2 gap-3">
             <Link
               to={`/products/${prod._id}/edit`}
