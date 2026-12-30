@@ -482,6 +482,28 @@ test('checkout builds Stripe line items from current MongoDB product data', asyn
   assert.equal(savedOrders[1].stripeSessionId, 'cs_test_catalog_price');
 });
 
+test('checkout associates authenticated users and keeps guest orders unassigned', async (context) => {
+  const productId = '507f1f77bcf86cd799439011';
+  const userId = '507f1f77bcf86cd799439099';
+  context.mock.method(Product, 'find', async () => [{
+    _id: productId, name: 'Producto', price: 1000, stock: 5
+  }]);
+  const savedUserIds = [];
+  context.mock.method(Order.prototype, 'save', async function saveOrder() {
+    if (!this.stripeSessionId) savedUserIds.push(this.userId ? this.userId.toString() : null);
+    return this;
+  });
+  const stripeClient = {
+    checkout: { sessions: { create: async () => ({ id: 'cs_test_optional_auth' }) } }
+  };
+
+  await createCheckoutSession([{ productId, quantity: 1 }], { stripeClient, userId });
+  await createCheckoutSession([{ productId, quantity: 1 }], { stripeClient });
+  await createCheckoutSession([{ productId, quantity: 1 }], { stripeClient, userId: 'not-an-id' });
+
+  assert.deepEqual(savedUserIds, [userId, null, null]);
+});
+
 test('checkout saves a failed order when Stripe session creation fails', async (context) => {
   const productId = '507f1f77bcf86cd799439011';
   context.mock.method(Product, 'find', async () => [{

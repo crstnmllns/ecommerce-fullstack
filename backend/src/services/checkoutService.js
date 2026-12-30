@@ -112,12 +112,20 @@ const buildCheckoutItems = async (items) => {
 
 export const createCheckoutSession = async (
   items,
-  { successUrl, cancelUrl, stripeClient } = {}
+  { successUrl, cancelUrl, stripeClient, userId } = {}
 ) => {
   assertCheckoutInfrastructure();
   const { orderItems, totalAmount, lineItems } = await buildCheckoutItems(items);
   const client = stripeClient || getStripeClient();
-  const order = new Order({ items: orderItems, totalAmount, netAmount: totalAmount, currency: 'CLP', status: 'pending' });
+  const orderUserId = userId && mongoose.isValidObjectId(userId) ? userId : null;
+  const order = new Order({
+    userId: orderUserId,
+    items: orderItems,
+    totalAmount,
+    netAmount: totalAmount,
+    currency: 'CLP',
+    status: 'pending'
+  });
   await order.save();
 
   let session;
