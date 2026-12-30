@@ -48,13 +48,15 @@ app.use(cors({
 app.use('/api/payments/webhook', stripeWebhookRoutes);
 app.use(express.json());
 
-export const readinessHandler = (_req, res) => {
-  if (!isDatabaseReady()) {
+export const createReadinessHandler = (isReady = isDatabaseReady) => (_req, res) => {
+  if (!isReady()) {
     return res.status(503).json({ status: 'not_ready', database: 'disconnected' });
   }
 
   return res.status(200).json({ status: 'ready', database: 'connected' });
 };
+
+export const readinessHandler = createReadinessHandler();
 
 app.get('/health/ready', readinessHandler);
 
