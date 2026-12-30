@@ -118,8 +118,9 @@ export default function ProductDetail() {
           type="button"
           onClick={() => addToCart(prod)}
           className="mt-6 w-full"
+          disabled={Number(prod.stock) <= 0}
         >
-          Añadir al carrito
+          {Number(prod.stock) <= 0 ? 'Sin stock' : 'Añadir al carrito'}
         </Button>
 
         {isAdmin && (
