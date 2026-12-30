@@ -18,7 +18,9 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [syncMessage, setSyncMessage] = useState('');
+  const [syncError, setSyncError] = useState('');
   const [exportMessage, setExportMessage] = useState('');
+  const [exportError, setExportError] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -41,24 +43,26 @@ export default function AdminDashboard() {
 
   const handleSync = async () => {
     setSyncMessage('');
+    setSyncError('');
     try {
       const result = await syncHistoricalStripe();
       setSyncMessage(`Sincronizados ${result.sessionsMatched} pedidos y ${result.refundsMatched} reembolsos.`);
       setReloadKey((current) => current + 1);
     } catch (requestError) {
-      setSyncMessage(requestError.response?.data?.message || requestError.message || 'No se pudo sincronizar Stripe.');
+      setSyncError(requestError.response?.data?.message || requestError.message || 'No se pudo sincronizar Stripe.');
     }
   };
 
   const handleExport = async () => {
     setExportMessage('');
+    setExportError('');
     try {
       const result = await downloadAdminOrders(filters);
       setExportMessage(result.truncated
         ? `Exportación parcial: se descargaron las primeras órdenes de ${result.total}.`
         : `Exportadas ${result.total} órdenes.`);
     } catch (requestError) {
-      setExportMessage(requestError.message || 'No se pudo exportar el reporte.');
+      setExportError(requestError.message || 'No se pudo exportar el reporte.');
     }
   };
 
@@ -89,7 +93,9 @@ export default function AdminDashboard() {
       </div>
 
       {syncMessage && <p role="status" className="rounded-lg border border-brand-100 bg-brand-50 px-4 py-3 text-sm text-brand-700">{syncMessage}</p>}
-      {exportMessage && <p role="status" className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-ink-700">{exportMessage}</p>}
+      {syncError && <p role="alert" className="ui-alert-error">{syncError}</p>}
+      {exportMessage && <p role="status" className="rounded-lg border border-brand-100 bg-brand-50 px-4 py-3 text-sm text-brand-700">{exportMessage}</p>}
+      {exportError && <p role="alert" className="ui-alert-error">{exportError}</p>}
       {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
       {loading ? (
         <div className="h-64 animate-pulse rounded-card bg-slate-100" />
