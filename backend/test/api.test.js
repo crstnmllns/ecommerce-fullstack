@@ -13,9 +13,10 @@ process.env.AUTH_RATE_LIMIT_MAX = '1000';
 process.env.CHECKOUT_RATE_LIMIT_MAX = '1000';
 
 const [
-  { app }, { default: User }, { default: Product }, { default: Order },
+  { app, createReadinessHandler }, { default: User }, { default: Product }, { default: Order },
   { default: StripeEvent }, { createCheckoutSession }, { processStripeWebhook },
-  { syncHistoricalStripeData }, { resolveAdminDateRange }, { createRateLimiter }
+  { syncHistoricalStripeData }, { resolveAdminDateRange, getAdminSummary, getAdminOrders },
+  { createRateLimiter }, { config }
 ] = await Promise.all([
   import('../src/server.js'),
   import('../src/models/User.js'),
@@ -26,7 +27,8 @@ const [
   import('../src/services/stripeWebhookService.js'),
   import('../src/services/stripeSyncService.js'),
   import('../src/services/adminService.js'),
-  import('../src/middleware/rateLimit.js')
+  import('../src/middleware/rateLimit.js'),
+  import('../src/config/config.ts')
 ]);
 
 let server;
@@ -94,6 +96,34 @@ const adminToken = () => jwt.sign(
   { id: '507f1f77bcf86cd799439012', role: 'admin' },
   process.env.JWT_SECRET
 );
+
+test('/health/ready reports database readiness', async () => {
+  const disconnected = await send('/health/ready');
+  assert.equal(disconnected.status, 503);
+  assert.deepEqual(await disconnected.json(), { status: 'not_ready', database: 'disconnected' });
+
+  const makeResponse = () => ({
+    statusCode: null,
+    body: null,
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(body) {
+      this.body = body;
+      return this;
+    }
+  });
+  const ready = makeResponse();
+  createReadinessHandler(() => true)({}, ready);
+  assert.equal(ready.statusCode, 200);
+  assert.deepEqual(ready.body, { status: 'ready', database: 'connected' });
+
+  const notReady = makeResponse();
+  createReadinessHandler(() => false)({}, notReady);
+  assert.equal(notReady.statusCode, 503);
+  assert.deepEqual(notReady.body, { status: 'not_ready', database: 'disconnected' });
+});
 
 test('rate limiter blocks requests above max and resets after the window', () => {
   let clock = 1000;
@@ -1169,6 +1199,190 @@ test('admin export endpoint streams the full CSV with export metadata', async (c
   const body = new TextDecoder().decode(bytes);
   assert.match(body, /"o1","2026-01-02T00:00:00\.000Z","u1","paid"/);
   assert.match(body, /"100","CLP","0","100"/);
+});
+
+test('admin summary and orders services shape aggregates and pagination', async (context) => {
+  const aggregateResults = [
+    [{ grossRevenue: 1000, refundedAmount: 100, netRevenue: 900, orders: 2, averageTicket: 500 }],
+    [{ pending: 1, failed: 0, expired: 0, refunded: 0 }],
+    [{ _id: 'u1', orders: 2 }, { _id: 'u2', orders: 1 }],
+    [{ _id: '2026-01-02', revenue: 900, orders: 2 }],
+    [{ _id: 'p1', name: 'Producto', category: 'Categoría', quantity: 2, revenue: 900 }],
+    [{ _id: 'Categoría', quantity: 2, revenue: 900 }]
+  ];
+  const pipelines = [];
+  context.mock.method(Order, 'aggregate', async (pipeline) => {
+    pipelines.push(pipeline);
+    return aggregateResults.shift() ?? [];
+  });
+  context.mock.method(User, 'find', () => ({
+    lean: async () => [
+      { _id: 'u1', createdAt: new Date('2026-01-15T00:00:00.000Z') },
+      { _id: 'u2', createdAt: new Date('2025-12-15T00:00:00.000Z') }
+    ]
+  }));
+
+  const summary = await getAdminSummary({
+    from: '2026-01-01',
+    to: '2026-01-31',
+    period: 'month'
+  });
+
+  assert.equal(pipelines.length, 6);
+  assert.equal(summary.from, '2026-01-01');
+  assert.equal(summary.to, '2026-01-31');
+  assert.deepEqual(summary.kpis, {
+    grossRevenue: 1000,
+    netRevenue: 900,
+    refundedAmount: 100,
+    totalOrders: 2,
+    averageTicket: 500,
+    totalCustomers: 2,
+    newCustomers: 1,
+    recurringCustomers: 1
+  });
+  assert.deepEqual(summary.statuses, { pending: 1, failed: 0, expired: 0, refunded: 0 });
+  assert.deepEqual(summary.trend, [{ _id: '2026-01-02', revenue: 900, orders: 2 }]);
+  assert.deepEqual(summary.topProducts, [
+    { _id: 'p1', name: 'Producto', category: 'Categoría', quantity: 2, revenue: 900 }
+  ]);
+  assert.deepEqual(summary.categoryPerformance, [
+    { _id: 'Categoría', quantity: 2, revenue: 900 }
+  ]);
+
+  let filterReceived;
+  let skipValue;
+  let limitValue;
+  const query = {
+    populate() { return this; },
+    sort() { return this; },
+    skip(value) { skipValue = value; return this; },
+    limit(value) { limitValue = value; return this; },
+    lean: async () => [{ _id: 'o1' }]
+  };
+  context.mock.method(Order, 'find', (filter) => {
+    filterReceived = filter;
+    return query;
+  });
+  context.mock.method(Order, 'countDocuments', async () => 25);
+
+  const orders = await getAdminOrders({
+    from: '2026-01-01',
+    to: '2026-01-31',
+    status: 'paid',
+    page: 2,
+    limit: 10
+  });
+
+  assert.deepEqual(orders, {
+    orders: [{ _id: 'o1' }],
+    pagination: { page: 2, limit: 10, total: 25, pages: 3 }
+  });
+  assert.equal(filterReceived.status, 'paid');
+  assert.ok(filterReceived.createdAt.$gte instanceof Date);
+  assert.ok(filterReceived.createdAt.$lte instanceof Date);
+  assert.equal(skipValue, 10);
+  assert.equal(limitValue, 10);
+});
+
+test('historical sync follows session and refund pagination cursors', async () => {
+  const sessionCalls = [];
+  const refundCalls = [];
+  const result = await syncHistoricalStripeData({
+    stripeClient: {
+      checkout: {
+        sessions: {
+          list: async (params) => {
+            sessionCalls.push(params);
+            return sessionCalls.length === 1
+              ? { data: [{ id: 'cs_page_1', payment_status: 'unpaid' }], has_more: true }
+              : { data: [{ id: 'cs_page_2', payment_status: 'unpaid' }], has_more: false };
+          }
+        }
+      },
+      refunds: {
+        list: async (params) => {
+          refundCalls.push(params);
+          return refundCalls.length === 1
+            ? { data: [{ id: 're_page_1', amount: 100 }], has_more: true }
+            : { data: [{ id: 're_page_2', amount: 100 }], has_more: false };
+        }
+      }
+    },
+    orderModel: {
+      findById: async () => null,
+      findOne: async () => null
+    },
+    eventModel: {
+      findOne: async () => null,
+      create: async () => []
+    }
+  });
+
+  assert.equal(result.sessionsReviewed, 2);
+  assert.equal(result.sessionsUnmatched, 2);
+  assert.equal(result.sessionsHasMore, false);
+  assert.equal(result.sessionsCursor, 'cs_page_2');
+  assert.equal(sessionCalls[1].starting_after, 'cs_page_1');
+  assert.equal(result.refundsReviewed, 2);
+  assert.equal(result.refundsHasMore, false);
+  assert.equal(result.refundsCursor, 're_page_2');
+  assert.equal(refundCalls[1].starting_after, 're_page_1');
+  assert.equal(result.hasMore, false);
+});
+
+test('historical sync reports truncated pages when max sessions is reached', async () => {
+  const result = await syncHistoricalStripeData({
+    stripeClient: {
+      checkout: {
+        sessions: {
+          list: async () => ({ data: [{ id: 'cs_capped', payment_status: 'unpaid' }], has_more: true })
+        }
+      },
+      refunds: { list: async () => ({ data: [], has_more: false }) }
+    },
+    orderModel: {
+      findById: async () => null,
+      findOne: async () => null
+    },
+    eventModel: {
+      findOne: async () => null,
+      create: async () => []
+    },
+    maxSessions: 1
+  });
+
+  assert.equal(result.sessionsReviewed, 1);
+  assert.equal(result.sessionsHasMore, true);
+  assert.equal(result.sessionsCursor, 'cs_capped');
+  assert.equal(result.refundsHasMore, false);
+  assert.equal(result.hasMore, true);
+});
+
+test('historical sync reports missing Stripe config and propagates API errors', async () => {
+  const originalKey = config.stripeSecretKey;
+  config.stripeSecretKey = '';
+  try {
+    await assert.rejects(syncHistoricalStripeData(), { status: 503 });
+  } finally {
+    config.stripeSecretKey = originalKey;
+  }
+
+  const failure = new Error('Stripe unavailable');
+  await assert.rejects(
+    syncHistoricalStripeData({
+      stripeClient: {
+        checkout: {
+          sessions: {
+            list: async () => { throw failure; }
+          }
+        }
+      },
+      orderModel: {},
+      eventModel: {}
+    }),
+    (error) => error === failure
+  );
 });
 
 test('historical sync does not mark paid when currency or amount differs', async () => {
