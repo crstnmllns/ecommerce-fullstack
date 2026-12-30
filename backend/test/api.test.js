@@ -13,7 +13,7 @@ process.env.CORS_ALLOW_NETLIFY_PREVIEWS = 'true';
 const [
   { app }, { default: User }, { default: Product }, { default: Order },
   { default: StripeEvent }, { createCheckoutSession }, { processStripeWebhook },
-  { syncHistoricalStripeData }
+  { syncHistoricalStripeData }, { resolveAdminDateRange }
 ] = await Promise.all([
   import('../src/server.js'),
   import('../src/models/User.js'),
@@ -22,7 +22,8 @@ const [
   import('../src/models/StripeEvent.js'),
   import('../src/services/checkoutService.js'),
   import('../src/services/stripeWebhookService.js'),
-  import('../src/services/stripeSyncService.js')
+  import('../src/services/stripeSyncService.js'),
+  import('../src/services/adminService.js')
 ]);
 
 let server;
@@ -974,6 +975,35 @@ test('admin queries reject invalid filters with 400', async () => {
     assert.equal(response.status, 400, query);
     assert.equal((await response.json()).message, 'La solicitud contiene datos inválidos.');
   }
+});
+
+test('admin period resolves a UTC date range when explicit dates are absent', () => {
+  const now = new Date('2026-12-10T12:00:00.000Z');
+  assert.deepEqual(resolveAdminDateRange({ period: 'day', now }), {
+    from: '2026-12-10',
+    to: '2026-12-10'
+  });
+  assert.deepEqual(resolveAdminDateRange({ period: 'week', now }), {
+    from: '2026-12-07',
+    to: '2026-12-10'
+  });
+  assert.deepEqual(resolveAdminDateRange({ period: 'month', now }), {
+    from: '2026-12-01',
+    to: '2026-12-10'
+  });
+  assert.deepEqual(resolveAdminDateRange({ period: 'year', now }), {
+    from: '2026-01-01',
+    to: '2026-12-10'
+  });
+  assert.deepEqual(resolveAdminDateRange({
+    from: '2026-01-02',
+    to: '2026-01-03',
+    period: 'month',
+    now
+  }), {
+    from: '2026-01-02',
+    to: '2026-01-03'
+  });
 });
 
 test('admin export endpoint streams the full CSV with export metadata', async (context) => {

@@ -16,8 +16,34 @@ const getPeriodFormat = (period) => {
   return '%Y-%m-%d';
 };
 
+export const resolveAdminDateRange = ({ from, to, period, now = new Date() } = {}) => {
+  if (from || to || !period) return { from, to };
+
+  const start = new Date(now);
+  start.setUTCHours(0, 0, 0, 0);
+  if (period === 'week') {
+    const day = start.getUTCDay();
+    start.setUTCDate(start.getUTCDate() - (day === 0 ? 6 : day - 1));
+  } else if (period === 'month') {
+    start.setUTCDate(1);
+  } else if (period === 'year') {
+    start.setUTCMonth(0, 1);
+  }
+
+  const end = new Date(now);
+  end.setUTCHours(23, 59, 59, 999);
+
+  return {
+    from: start.toISOString().slice(0, 10),
+    to: end.toISOString().slice(0, 10)
+  };
+};
+
 export const getAdminSummary = async ({ from, to, period = 'day' } = {}) => {
-  const dateMatch = parseDateRange({ from, to });
+  const range = resolveAdminDateRange({ from, to, period });
+  const effectiveFrom = range.from;
+  const effectiveTo = range.to;
+  const dateMatch = parseDateRange({ from: effectiveFrom, to: effectiveTo });
   const paidMatch = { ...dateMatch, status: 'paid' };
   const allMatch = { ...dateMatch };
 
@@ -65,8 +91,8 @@ export const getAdminSummary = async ({ from, to, period = 'day' } = {}) => {
     { _id: { $in: customerIds } },
     { _id: 1, createdAt: 1 }
   ).lean();
-  const fromDate = from ? new Date(`${from}T00:00:00.000Z`) : null;
-  const toDate = to ? new Date(`${to}T23:59:59.999Z`) : null;
+  const fromDate = effectiveFrom ? new Date(`${effectiveFrom}T00:00:00.000Z`) : null;
+  const toDate = effectiveTo ? new Date(`${effectiveTo}T23:59:59.999Z`) : null;
   const newCustomers = newCustomerIds.filter((customer) =>
     (!fromDate || customer.createdAt >= fromDate)
     && (!toDate || customer.createdAt <= toDate)
@@ -123,8 +149,8 @@ export const getAdminSummary = async ({ from, to, period = 'day' } = {}) => {
   const refundedAmount = revenue?.refundedAmount || 0;
 
   return {
-    from: from || null,
-    to: to || null,
+    from: effectiveFrom || null,
+    to: effectiveTo || null,
     period,
     kpis: {
       grossRevenue,
@@ -146,6 +172,7 @@ export const getAdminSummary = async ({ from, to, period = 'day' } = {}) => {
 export const getAdminOrders = async ({
   from,
   to,
+  period,
   status,
   paymentStatus,
   refundStatus,
@@ -154,7 +181,7 @@ export const getAdminOrders = async ({
 } = {}) => {
   const safePage = Math.max(Number(page) || 1, 1);
   const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 100);
-  const match = { ...parseDateRange({ from, to }) };
+  const match = { ...parseDateRange(resolveAdminDateRange({ from, to, period })) };
   if (status) match.status = status;
   if (paymentStatus) match.paymentStatus = paymentStatus;
   if (refundStatus) match.refundStatus = refundStatus;
@@ -180,8 +207,9 @@ export const getAdminOrders = async ({
   };
 };
 
-export const getAdminCustomerStats = async ({ from, to } = {}) => {
-  const paidMatch = { ...parseDateRange({ from, to }), status: 'paid' };
+export const getAdminCustomerStats = async ({ from, to, period } = {}) => {
+  const range = resolveAdminDateRange({ from, to, period });
+  const paidMatch = { ...parseDateRange(range), status: 'paid' };
   const customers = await Order.aggregate([
     { $match: { ...paidMatch, userId: { $ne: null } } },
     {
@@ -203,8 +231,8 @@ export const getAdminCustomerStats = async ({ from, to } = {}) => {
   return {
     totalCustomers: customers.length,
     newCustomers: users.filter((user) => {
-      const toDate = to ? new Date(`${to}T23:59:59.999Z`) : null;
-      const fromDate = from ? new Date(`${from}T00:00:00.000Z`) : null;
+      const toDate = range.to ? new Date(`${range.to}T23:59:59.999Z`) : null;
+      const fromDate = range.from ? new Date(`${range.from}T00:00:00.000Z`) : null;
       return (!fromDate || user.createdAt >= fromDate)
         && (!toDate || user.createdAt <= toDate);
     }).length,
@@ -217,8 +245,11 @@ export const getAdminCustomerStats = async ({ from, to } = {}) => {
   };
 };
 
-export const getAdminProductPerformance = async ({ from, to } = {}) => {
-  const paidMatch = { ...parseDateRange({ from, to }), status: 'paid' };
+export const getAdminProductPerformance = async ({ from, to, period } = {}) => {
+  const paidMatch = {
+    ...parseDateRange(resolveAdminDateRange({ from, to, period })),
+    status: 'paid'
+  };
   return Product.aggregate([
     {
       $lookup: {
@@ -252,9 +283,9 @@ export const getAdminProductPerformance = async ({ from, to } = {}) => {
   ]);
 };
 
-export const getAdminPayments = async ({ from, to, refundStatus, page = 1, limit = 20 } = {}) => {
+export const getAdminPayments = async ({ from, to, period, refundStatus, page = 1, limit = 20 } = {}) => {
   const match = {
-    ...parseDateRange({ from, to }),
+    ...parseDateRange(resolveAdminDateRange({ from, to, period })),
     stripeSessionId: { $ne: null }
   };
   if (refundStatus) match.refundStatus = refundStatus;
