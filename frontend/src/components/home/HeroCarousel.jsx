@@ -54,16 +54,18 @@ const ArrowIcon = ({ direction }) => (
 export default function HeroCarousel() {
   const [active, setActive] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [interactionPaused, setInteractionPaused] = useState(false);
   const touchStart = useRef(null);
   const slide = slides[active];
+  const isPaused = paused || interactionPaused;
 
   useEffect(() => {
-    if (paused || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+    if (isPaused || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
     const timer = window.setInterval(() => {
       setActive((current) => (current + 1) % slides.length);
     }, 6500);
     return () => window.clearInterval(timer);
-  }, [paused]);
+  }, [isPaused]);
 
   const showNext = () => setActive((current) => (current + 1) % slides.length);
   const showPrevious = () => setActive((current) => (current - 1 + slides.length) % slides.length);
@@ -80,11 +82,15 @@ export default function HeroCarousel() {
   };
 
   const handleTabKeyDown = (event) => {
-    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+    let nextIndex;
+    if (event.key === 'ArrowRight') nextIndex = (active + 1) % slides.length;
+    else if (event.key === 'ArrowLeft') nextIndex = (active - 1 + slides.length) % slides.length;
+    else if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = slides.length - 1;
+    else return;
+
     event.preventDefault();
     event.stopPropagation();
-    const delta = event.key === 'ArrowRight' ? 1 : -1;
-    const nextIndex = (active + delta + slides.length) % slides.length;
     setActive(nextIndex);
     document.getElementById(`hero-tab-${nextIndex}`)?.focus();
   };
@@ -107,11 +113,11 @@ export default function HeroCarousel() {
       aria-label="Destacados de Mi Tienda"
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocusCapture={() => setPaused(true)}
+      onMouseEnter={() => setInteractionPaused(true)}
+      onMouseLeave={() => setInteractionPaused(false)}
+      onFocusCapture={() => setInteractionPaused(true)}
       onBlurCapture={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setPaused(false);
+        if (!event.currentTarget.contains(event.relatedTarget)) setInteractionPaused(false);
       }}
       onTouchStart={(event) => { touchStart.current = event.touches[0].clientX; }}
       onTouchEnd={handleTouchEnd}
@@ -124,7 +130,7 @@ export default function HeroCarousel() {
             role="tabpanel"
             aria-label={`Destacado ${active + 1} de ${slides.length}`}
             aria-labelledby={`hero-tab-${active}`}
-            aria-live={paused ? 'polite' : 'off'}
+            aria-live={isPaused ? 'polite' : 'off'}
             className="grid lg:grid-cols-[1.05fr_0.95fr]"
           >
             <div className="relative z-10 px-6 py-12 sm:px-10 lg:px-16 lg:py-20">
@@ -165,6 +171,7 @@ export default function HeroCarousel() {
           <div
             role="tablist"
             aria-label="Seleccionar destacado"
+            aria-orientation="horizontal"
             onKeyDown={handleTabKeyDown}
             className="flex items-center gap-2"
           >
@@ -177,6 +184,7 @@ export default function HeroCarousel() {
                 aria-selected={active === index}
                 aria-controls="hero-slide-panel"
                 aria-label={`Ir al destacado ${index + 1}: ${item.eyebrow}`}
+                tabIndex={active === index ? 0 : -1}
                 onClick={() => setActive(index)}
                 className={`h-2.5 rounded-full transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-accent-500 focus:ring-offset-2 ${
                   active === index ? 'w-10 bg-accent-600' : 'w-2.5 bg-sand-300 hover:bg-accent-300'
@@ -184,7 +192,15 @@ export default function HeroCarousel() {
               />
             ))}
           </div>
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPaused((current) => !current)}
+              aria-pressed={paused}
+              className="min-h-11 rounded-full border border-sand-200 bg-white px-4 text-xs font-bold text-graphite-700 hover:border-accent-300 hover:text-accent-700 focus:outline-none focus:ring-2 focus:ring-accent-500"
+            >
+              {paused ? 'Reanudar' : 'Pausar'}
+            </button>
             <button
               type="button"
               onClick={showPrevious}
