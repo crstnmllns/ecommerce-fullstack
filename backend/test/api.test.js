@@ -226,7 +226,9 @@ test('current-user endpoint rejects a valid token for a deleted account', async 
   assert.deepEqual(await response.json(), { message: 'La sesión ya no es válida.' });
 });
 
-test('admin dashboard routes require authentication and the admin role', async () => {
+test('admin dashboard routes require authentication and the admin role', async (context) => {
+  context.mock.method(User, 'findById', async () => ({ role: 'user' }));
+
   const unauthorized = await send('/api/admin/dashboard/summary');
   assert.equal(unauthorized.status, 401);
 
@@ -234,6 +236,24 @@ test('admin dashboard routes require authentication and the admin role', async (
     headers: { Authorization: `Bearer ${userToken()}` }
   });
   assert.equal(forbidden.status, 403);
+});
+
+test('admin routes use the current database role instead of the JWT claim', async (context) => {
+  let currentRole = 'user';
+  context.mock.method(User, 'findById', async () => ({ role: currentRole }));
+
+  const revokedAdmin = await send('/api/admin/dashboard/summary', {
+    headers: { Authorization: `Bearer ${adminToken()}` }
+  });
+  assert.equal(revokedAdmin.status, 403);
+  assert.deepEqual(await revokedAdmin.json(), { message: 'Acceso denegado.' });
+
+  currentRole = 'admin';
+  const promotedUser = await send('/api/admin/dashboard/summary?page=0', {
+    headers: { Authorization: `Bearer ${userToken()}` }
+  });
+  assert.equal(promotedUser.status, 400);
+  assert.equal((await promotedUser.json()).message, 'La solicitud contiene datos inválidos.');
 });
 
 test('auth rejects invalid signup and login data with 400', async () => {
@@ -264,7 +284,8 @@ test('protected product writes return 401 without a token', async () => {
   }
 });
 
-test('authenticated non-admin users receive 403 for product writes', async () => {
+test('authenticated non-admin users receive 403 for product writes', async (context) => {
+  context.mock.method(User, 'findById', async () => ({ role: 'user' }));
   const headers = { Authorization: `Bearer ${userToken()}` };
   const responses = await Promise.all([
     sendJson('/api/products', { name: 'Test product', price: 100 }, { headers }),
@@ -285,6 +306,7 @@ test('authenticated non-admin users receive 403 for product writes', async () =>
 });
 
 test('authenticated requests can exercise product CRUD without a database', async (context) => {
+  context.mock.method(User, 'findById', async () => ({ role: 'admin' }));
   const productId = '507f1f77bcf86cd799439011';
   const product = { _id: productId, name: 'Test product', price: 100, stock: 3 };
   let updateOptions;
@@ -334,7 +356,8 @@ test('authenticated requests can exercise product CRUD without a database', asyn
   assert.deepEqual(await deleted.json(), { message: 'Producto eliminado' });
 });
 
-test('product validation rejects invalid values and fields outside the allowlist', async () => {
+test('product validation rejects invalid values and fields outside the allowlist', async (context) => {
+  context.mock.method(User, 'findById', async () => ({ role: 'admin' }));
   const headers = { Authorization: `Bearer ${adminToken()}` };
   const invalidCreate = await sendJson('/api/products', {
     name: ' ',
@@ -356,7 +379,8 @@ test('product validation rejects invalid values and fields outside the allowlist
   assert.equal(emptyUpdate.status, 400);
 });
 
-test('malformed product IDs return 400 instead of reaching Mongoose', async () => {
+test('malformed product IDs return 400 instead of reaching Mongoose', async (context) => {
+  context.mock.method(User, 'findById', async () => ({ role: 'admin' }));
   const headers = { Authorization: `Bearer ${adminToken()}` };
   const responses = await Promise.all([
     send('/api/products/not-an-object-id'),
@@ -368,6 +392,7 @@ test('malformed product IDs return 400 instead of reaching Mongoose', async () =
 });
 
 test('missing products return a standard 404 for read, update, and delete', async (context) => {
+  context.mock.method(User, 'findById', async () => ({ role: 'admin' }));
   context.mock.method(Product, 'findById', async () => null);
   context.mock.method(Product, 'findByIdAndUpdate', async () => null);
   context.mock.method(Product, 'findByIdAndDelete', async () => null);
@@ -1025,7 +1050,8 @@ test('insufficient stock in one line rolls back all other decrements and flags t
   assert.equal(order.inventoryStatus, 'conflict');
 });
 
-test('admin queries reject invalid filters with 400', async () => {
+test('admin queries reject invalid filters with 400', async (context) => {
+  context.mock.method(User, 'findById', async () => ({ role: 'admin' }));
   const queries = [
     'from=2026-13-01',
     'from=2026-02-01&to=2026-01-01',
@@ -1073,6 +1099,7 @@ test('admin period resolves a UTC date range when explicit dates are absent', ()
 });
 
 test('admin export endpoint streams the full CSV with export metadata', async (context) => {
+  context.mock.method(User, 'findById', async () => ({ role: 'admin' }));
   const order = {
     _id: 'o1',
     createdAt: new Date('2026-01-02T00:00:00.000Z'),
