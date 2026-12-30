@@ -31,8 +31,13 @@ export default function ProductCard({ product, onAdd, isDeleting, onEdit, onDele
         <p className="mt-4 text-xl font-black tracking-tight text-graphite-900">
           ${Number(product.price).toLocaleString()}
         </p>
-        <Button type="button" onClick={() => onAdd(product)} className="mt-4 w-full">
-          Añadir al carrito
+        <Button
+          type="button"
+          onClick={() => onAdd(product)}
+          className="mt-4 w-full"
+          disabled={Number(product.stock) <= 0}
+        >
+          {Number(product.stock) <= 0 ? 'Sin stock' : 'Añadir al carrito'}
         </Button>
         {canManage && (
           <div className="mt-3 grid grid-cols-2 gap-2">
