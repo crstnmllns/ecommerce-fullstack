@@ -13,6 +13,6 @@ const checkoutRateLimit = createRateLimiter({
 });
 
 router.post('/create-checkout-session', checkoutRateLimit, optionalAuth, validateBody(checkoutSchema), createCheckoutSession);
-router.get('/orders/:orderId/status', validateParams(orderIdSchema), getOrderStatus);
+router.get('/orders/:orderId/status', optionalAuth, validateParams(orderIdSchema), getOrderStatus);
 
 export default router;
