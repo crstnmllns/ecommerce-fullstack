@@ -43,7 +43,7 @@ const navigation = [
 ];
 
 export default function Header() {
-  const { user, logout, isLoading, authError } = useContext(AuthContext);
+  const { user, logout, retryAuth, isLoading, authError } = useContext(AuthContext);
   const { itemCount } = useContext(CartContext);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButtonRef = useRef(null);
@@ -70,7 +70,18 @@ export default function Header() {
     }
 
     if (authError) {
-      return <span role="alert" className="text-sm font-semibold text-red-700">{authError}</span>;
+      if (isMobile) return null;
+      return (
+        <div className="flex max-w-md flex-wrap items-center justify-end gap-2">
+          <span role="alert" className="text-xs font-semibold text-red-700">{authError}</span>
+          <button type="button" onClick={retryAuth} className="ui-button-secondary min-h-9 px-3 text-xs">
+            Reintentar
+          </button>
+          <button type="button" onClick={logout} className="ui-button-ink min-h-9 px-3 text-xs">
+            Cerrar sesión
+          </button>
+        </div>
+      );
     }
 
     if (user) {
@@ -189,6 +200,22 @@ export default function Header() {
             </button>
           </div>
         </div>
+
+        {authError && (
+          <div className="border-b border-sand-200 bg-red-50 md:hidden">
+            <div className="ui-container flex flex-col gap-2 py-3">
+              <p role="alert" className="text-sm font-semibold text-red-700">{authError}</p>
+              <div className="flex gap-2">
+                <button type="button" onClick={retryAuth} className="ui-button-secondary min-h-10 flex-1 px-3 text-sm">
+                  Reintentar
+                </button>
+                <button type="button" onClick={logout} className="ui-button-ink min-h-10 flex-1 px-3 text-sm">
+                  Cerrar sesión
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         <nav
           id="primary-navigation"
