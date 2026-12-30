@@ -9,11 +9,13 @@ process.env.STRIPE_SECRET_KEY = 'sk_test_api_tests_key';
 process.env.STRIPE_WEBHOOK_SECRET = 'whsec_api_tests_secret';
 process.env.CORS_ALLOWED_ORIGINS = 'https://staging.e-full-stack.example';
 process.env.CORS_ALLOW_NETLIFY_PREVIEWS = 'true';
+process.env.AUTH_RATE_LIMIT_MAX = '1000';
+process.env.CHECKOUT_RATE_LIMIT_MAX = '1000';
 
 const [
   { app }, { default: User }, { default: Product }, { default: Order },
   { default: StripeEvent }, { createCheckoutSession }, { processStripeWebhook },
-  { syncHistoricalStripeData }, { resolveAdminDateRange }
+  { syncHistoricalStripeData }, { resolveAdminDateRange }, { createRateLimiter }
 ] = await Promise.all([
   import('../src/server.js'),
   import('../src/models/User.js'),
@@ -23,7 +25,8 @@ const [
   import('../src/services/checkoutService.js'),
   import('../src/services/stripeWebhookService.js'),
   import('../src/services/stripeSyncService.js'),
-  import('../src/services/adminService.js')
+  import('../src/services/adminService.js'),
+  import('../src/middleware/rateLimit.js')
 ]);
 
 let server;
@@ -91,6 +94,47 @@ const adminToken = () => jwt.sign(
   { id: '507f1f77bcf86cd799439012', role: 'admin' },
   process.env.JWT_SECRET
 );
+
+test('rate limiter blocks requests above max and resets after the window', () => {
+  let clock = 1000;
+  const limiter = createRateLimiter({ windowMs: 60000, max: 2, now: () => clock });
+  const makeResponse = () => ({
+    headers: {},
+    statusCode: 200,
+    body: null,
+    set(name, value) {
+      this.headers[name] = value;
+      return this;
+    },
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(body) {
+      this.body = body;
+      return this;
+    }
+  });
+  const call = (ip) => {
+    let nextCalled = false;
+    const res = makeResponse();
+    limiter({ ip }, res, () => { nextCalled = true; });
+    return { res, nextCalled };
+  };
+
+  assert.equal(call('1.1.1.1').nextCalled, true);
+  assert.equal(call('1.1.1.1').nextCalled, true);
+
+  const blocked = call('1.1.1.1');
+  assert.equal(blocked.nextCalled, false);
+  assert.equal(blocked.res.statusCode, 429);
+  assert.equal(blocked.res.headers['Retry-After'], '60');
+  assert.equal(blocked.res.body.message, 'Demasiadas solicitudes. Intenta nuevamente más tarde.');
+  assert.equal(call('2.2.2.2').nextCalled, true);
+
+  clock += 60001;
+  assert.equal(call('1.1.1.1').nextCalled, true);
+});
 
 test('signup creates a user and returns 201', async (context) => {
   context.mock.method(User.prototype, 'save', async function saveUser() {
