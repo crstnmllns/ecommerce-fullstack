@@ -37,10 +37,11 @@ app.use(cors({
     if (!origin || allowedOrigins.has(origin) || isNetlifyPreview) {
       callback(null, true);
     } else {
-      callback(new Error('Not allowed by CORS'));
+      callback(new HttpError(403, 'Origen no permitido.'));
     }
   },
-  credentials: true
+  credentials: true,
+  exposedHeaders: ['X-Export-Total', 'X-Export-Truncated']
 }));
 
 // Stripe signs the exact request bytes, so the webhook must run before JSON parsing.

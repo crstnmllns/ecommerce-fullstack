@@ -401,7 +401,7 @@ test('duplicate database values return 409 without exposing database details', a
   assert.deepEqual(await response.json(), { message: 'Ya existe un registro con esos datos.' });
 });
 
-test('unknown routes return a standard 404 and production hides internal errors', async () => {
+test('unknown routes return 404 and untrusted CORS origins receive 403', async () => {
   const notFound = await send('/api/unknown');
   assert.equal(notFound.status, 404);
   assert.deepEqual(await notFound.json(), { message: 'Ruta no encontrada.' });
@@ -409,11 +409,11 @@ test('unknown routes return a standard 404 and production hides internal errors'
   const previousEnvironment = process.env.NODE_ENV;
   process.env.NODE_ENV = 'production';
   try {
-    const internalError = await send('/api/products', {
+    const blockedOrigin = await send('/api/products', {
       headers: { Origin: 'https://untrusted.example' }
     });
-    assert.equal(internalError.status, 500);
-    assert.deepEqual(await internalError.json(), { message: 'Error interno del servidor.' });
+    assert.equal(blockedOrigin.status, 403);
+    assert.deepEqual(await blockedOrigin.json(), { message: 'Origen no permitido.' });
   } finally {
     if (previousEnvironment === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = previousEnvironment;
@@ -1100,11 +1100,16 @@ test('admin export endpoint streams the full CSV with export metadata', async (c
   context.mock.method(Order, 'countDocuments', async () => 1);
 
   const response = await send('/api/admin/reports/export?from=2026-01-01', {
-    headers: { Authorization: `Bearer ${adminToken()}` }
+    headers: {
+      Authorization: `Bearer ${adminToken()}`,
+      Origin: 'https://staging.e-full-stack.example'
+    }
   });
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('x-export-total'), '1');
   assert.equal(response.headers.get('x-export-truncated'), 'false');
+  assert.match(response.headers.get('access-control-expose-headers') || '', /X-Export-Total/i);
+  assert.match(response.headers.get('access-control-expose-headers') || '', /X-Export-Truncated/i);
   assert.equal(response.headers.get('content-disposition'), 'attachment; filename="orders.csv"');
   assert.ok(findFilter.createdAt);
   const bytes = new Uint8Array(await response.arrayBuffer());
