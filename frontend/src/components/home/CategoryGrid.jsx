@@ -42,7 +42,7 @@ export default function CategoryGrid() {
           {collections.map((collection, index) => (
             <Link
               key={collection.name}
-              to="/products"
+              to={`/products?category=${encodeURIComponent(collection.name)}`}
               className="ui-store-card group overflow-hidden p-3 transition duration-300 hover:-translate-y-1 hover:border-accent-300 hover:shadow-store focus:outline-none focus:ring-2 focus:ring-accent-500 focus:ring-offset-2"
               aria-label={`Explorar la colección ${collection.name}`}
             >

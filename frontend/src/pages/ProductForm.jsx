@@ -22,6 +22,7 @@ export default function ProductForm() {
   const [reloadKey, setReloadKey] = useState(0);
   const [form, setForm] = useState({
     name: '',
+    category: '',
     description: '',
     price: '',
     imageURL: '',
@@ -51,6 +52,7 @@ export default function ProductForm() {
         if (!active) return;
         setForm({
           name: data.name,
+          category: data.category || '',
           description: data.description,
           price: data.price,
           imageURL: data.imageURL,
@@ -162,6 +164,7 @@ export default function ProductForm() {
 
   const fieldLabels = {
     name: 'Nombre',
+    category: 'Categoría',
     description: 'Descripción',
     imageURL: 'URL de imagen',
     price: 'Precio',
@@ -189,10 +192,18 @@ export default function ProductForm() {
               type={field === 'price' || field === 'stock' ? 'number' : 'text'}
               min={field === 'price' ? 1 : field === 'stock' ? 0 : undefined}
               step={field === 'price' || field === 'stock' ? 1 : undefined}
+              list={field === 'category' ? 'product-category-options' : undefined}
               value={form[field]}
               onChange={handleChange}
               required
             />
+            {field === 'category' && (
+              <datalist id="product-category-options">
+                <option value="Zapatillas" />
+                <option value="Televisores" />
+                <option value="Parlantes" />
+              </datalist>
+            )}
           </div>
         ))}
         <Button

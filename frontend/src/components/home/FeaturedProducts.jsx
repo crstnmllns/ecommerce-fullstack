@@ -23,7 +23,8 @@ export default function FeaturedProducts() {
     api.get('/products', { signal: controller.signal })
       .then(({ data }) => {
         if (!active) return;
-        setProducts(Array.isArray(data) ? data.slice(0, MAX_PRODUCTS) : []);
+        const items = Array.isArray(data) ? data : data?.products;
+        setProducts(Array.isArray(items) ? items.slice(0, MAX_PRODUCTS) : []);
         setStatus('ready');
       })
       .catch((requestError) => {

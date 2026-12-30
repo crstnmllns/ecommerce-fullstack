@@ -7,6 +7,7 @@ const slides = [
     title: 'Pantallas que convierten cada noche en cine',
     description: 'Televisores seleccionados por contraste, color y tamaño para que encuentres el equipo correcto sin comparar decenas de opciones.',
     ctaLabel: 'Explorar televisores',
+    category: 'Televisores',
     tag: 'Immersive view',
     image: '/images/televisor.svg',
     imageAlt: 'Ilustración de un televisor',
@@ -17,6 +18,7 @@ const slides = [
     title: 'Sonido premium para espacios reales',
     description: 'Parlantes portátiles y de escritorio con presencia, claridad y diseño para acompañarte en casa o en movimiento.',
     ctaLabel: 'Descubrir parlantes',
+    category: 'Parlantes',
     tag: 'Studio sound',
     image: '/images/parlante.svg',
     imageAlt: 'Ilustración de un parlante portátil',
@@ -27,6 +29,7 @@ const slides = [
     title: 'Zapatillas para moverte con confianza',
     description: 'Siluetas versátiles, comodidad real y acabados que funcionan tanto para el día a día como para entrenar.',
     ctaLabel: 'Ver zapatillas',
+    category: 'Zapatillas',
     tag: 'Everyday motion',
     image: '/images/zapatillas.svg',
     imageAlt: 'Ilustración de zapatillas deportivas',
@@ -129,7 +132,12 @@ export default function HeroCarousel() {
               <h1 className="ui-store-heading mt-4 max-w-xl">{slide.title}</h1>
               <p className="ui-store-muted mt-5 max-w-lg">{slide.description}</p>
               <div className="mt-8 flex flex-wrap gap-3">
-                <Link to="/products" className="ui-button-accent">{slide.ctaLabel}</Link>
+                <Link
+                  to={`/products?category=${encodeURIComponent(slide.category)}`}
+                  className="ui-button-accent"
+                >
+                  {slide.ctaLabel}
+                </Link>
                 <Link to="/products" className="ui-button-ink">Ver todo</Link>
               </div>
             </div>

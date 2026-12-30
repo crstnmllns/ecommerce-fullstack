@@ -11,7 +11,7 @@ export const createProduct = async (req, res, next) => {
 
 export const getAllProducts = async (req, res, next) => {
   try {
-    const list = await productService.getAll();
+    const list = await productService.getAll(req.validatedQuery);
     res.json(list);
   } catch (err) {
     next(err);
