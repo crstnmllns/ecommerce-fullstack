@@ -51,7 +51,7 @@
 - MongoDB transaction support requires a replica set, sharded cluster or load-balanced topology.
 - `GET /api/payments/orders/:orderId/status` uses `optionalAuth` and `orderService.getStatus`; orders with `userId` are visible only to their owner, and mismatches return `404`.
 - `GET /health/ready` uses `createReadinessHandler`/`isDatabaseReady` and returns `200` or `503` without exposing internals.
-- `validateConfig()` checks required `MONGO_URI`, `JWT_SECRET` and a valid `PORT` at startup. Stripe variables are validated when payment features are used.
+- `validateConfig()` checks required `MONGO_URI`, `JWT_SECRET`, valid `PORT` and well-formed `CORS_ALLOWED_ORIGINS` at startup. If either Stripe key is configured, both `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are required; if neither is set, payments are disabled.
 
 ### Frontend
 
@@ -106,7 +106,7 @@
 ## Environment and secrets
 
 - Backend required startup variables: `MONGO_URI`, `JWT_SECRET`; optional `PORT`.
-- Payment variables: `STRIPE_SECRET_KEY` (checkout) and `STRIPE_WEBHOOK_SECRET` (webhook).
+- Payment variables: `STRIPE_SECRET_KEY` (checkout) and `STRIPE_WEBHOOK_SECRET` (webhook); both are required together whenever either is present.
 - Rate limit variables: `RATE_LIMIT_WINDOW_MS`, `AUTH_RATE_LIMIT_MAX`, `CHECKOUT_RATE_LIMIT_MAX`.
 - CORS variables: `CORS_ALLOWED_ORIGINS`, `CORS_ALLOW_NETLIFY_PREVIEWS`.
 - Frontend variables: `VITE_API_URL`, `VITE_STRIPE_PUBLISHABLE_KEY`.

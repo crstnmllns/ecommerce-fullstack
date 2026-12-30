@@ -25,7 +25,7 @@ const normalizeError = (err) => {
   if (Number.isInteger(status) && status >= 400 && status <= 599) {
     return {
       status,
-      message: status < 500 || err.expose || err.publicMessage
+      message: status < 500 || err.expose
         ? err.message || internalErrorMessage
         : internalErrorMessage,
       ...(Array.isArray(err.errors) ? { errors: err.errors } : {})
