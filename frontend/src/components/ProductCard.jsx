@@ -13,6 +13,8 @@ export default function ProductCard({ product, onAdd, isDeleting, onEdit, onDele
           <img
             src={product.imageURL}
             alt={product.name}
+            loading="lazy"
+            decoding="async"
             className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]"
           />
         ) : (

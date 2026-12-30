@@ -103,6 +103,8 @@ export default function ProductDetail() {
         <img
           src={prod.imageURL}
           alt={prod.name}
+          loading="lazy"
+          decoding="async"
           className="aspect-[4/5] h-full w-full rounded-[1.25rem] object-cover"
         />
       </div>

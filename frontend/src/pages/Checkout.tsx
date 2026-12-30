@@ -1,7 +1,6 @@
 import { useContext, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CartContext, getCartItemLimit } from '../context/CartContext';
-import { loadStripe } from '@stripe/stripe-js';
 import api from '../services/api';
 import { getApiErrorMessage } from '../utils/getApiErrorMessage';
 import type { CheckoutRequest, CheckoutResponse } from '../types/api';
@@ -23,10 +22,22 @@ interface CartContextValue {
   removeFromCart: (id: string) => void;
 }
 
-const publishableKey = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY;
-const stripePromise = publishableKey
-  ? loadStripe(publishableKey)
-  : Promise.resolve(null);
+let stripePromise: Promise<import('@stripe/stripe-js').Stripe | null> | null = null;
+
+const getStripe = () => {
+  if (!stripePromise) {
+    const publishableKey = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY;
+    stripePromise = publishableKey
+      ? import('@stripe/stripe-js')
+          .then(({ loadStripe }) => loadStripe(publishableKey))
+          .catch((error) => {
+            stripePromise = null;
+            throw error;
+          })
+      : Promise.resolve(null);
+  }
+  return stripePromise;
+};
 
 export default function Checkout() {
   const { items, total, updateQuantity, removeFromCart } = useContext(CartContext) as CartContextValue;
@@ -39,7 +50,7 @@ export default function Checkout() {
     let orderIdStored = false;
 
     try {
-      const stripe = await stripePromise;
+      const stripe = await getStripe();
       if (!stripe) throw new Error('Stripe no está disponible.');
 
       const request: CheckoutRequest = {
