@@ -31,6 +31,7 @@ export function AuthProvider({ children }) {
         if (error.response?.status === 401) {
           localStorage.removeItem('token');
           delete api.defaults.headers.common.Authorization;
+          setIsLoading(false);
           return;
         }
 
