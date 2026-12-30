@@ -8,14 +8,14 @@ export default function AdminFilters({ filters, onChange, children }) {
         aria-label="Desde"
         value={filters.from || ''}
         onChange={(event) => update('from', event.target.value)}
-        className="h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm"
+        className="h-11 rounded-lg border border-sand-300 bg-white px-3 text-sm"
       />
       <input
         type="date"
         aria-label="Hasta"
         value={filters.to || ''}
         onChange={(event) => update('to', event.target.value)}
-        className="h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm"
+        className="h-11 rounded-lg border border-sand-300 bg-white px-3 text-sm"
       />
       {children}
     </div>

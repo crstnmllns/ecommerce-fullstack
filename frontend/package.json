@@ -14,7 +14,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@stripe/react-stripe-js": "^2.1.0",
     "@stripe/stripe-js": "^1.49.0",
     "axios": "^1.9.0",
     "clsx": "^2.1.1",

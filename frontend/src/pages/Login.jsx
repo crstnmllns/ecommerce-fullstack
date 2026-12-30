@@ -66,9 +66,9 @@ export default function Login() {
             <Button type="submit" className="w-full" disabled={isSubmitting}>
               {isSubmitting ? 'Ingresando...' : 'Entrar'}
             </Button>
-            <p className="text-center text-gray-600">
+            <p className="text-center text-graphite-500">
               ¿No tienes cuenta?{' '}
-              <Link to="/signup" className="text-brand-700 hover:underline">
+              <Link to="/signup" className="text-accent-700 hover:underline">
                 Regístrate
               </Link>
             </p>

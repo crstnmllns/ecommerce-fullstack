@@ -44,9 +44,9 @@ export default function FeaturedProducts() {
       <div className="ui-container">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div className="max-w-2xl">
-            <p className="ui-store-eyebrow">Selección de la casa</p>
-            <h2 className="ui-store-heading mt-3">Destacados para empezar</h2>
-            <p className="ui-store-muted mt-4">
+            <p className="ui-eyebrow">Selección de la casa</p>
+            <h2 className="ui-page-heading mt-3 lg:text-5xl">Destacados para empezar</h2>
+            <p className="ui-muted-text mt-4">
               Productos reales del catálogo, elegidos para mostrar lo mejor de la tienda.
             </p>
           </div>
@@ -75,7 +75,7 @@ export default function FeaturedProducts() {
 
           {status === 'ready' && products.length === 0 && (
             <div role="status" className="ui-store-card mx-auto max-w-xl p-8 text-center">
-              <p className="ui-store-muted">Todavía no hay productos destacados disponibles.</p>
+              <p className="ui-muted-text">Todavía no hay productos destacados disponibles.</p>
               <Link to="/products" className="ui-button-accent mt-6">Ver catálogo</Link>
             </div>
           )}

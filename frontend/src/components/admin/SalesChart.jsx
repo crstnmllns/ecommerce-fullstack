@@ -74,7 +74,7 @@ export default function SalesChart({ data = [], period = 'day' }) {
         ))}
       </svg>
       {data.length === 0 && (
-        <p className="mt-3 text-center text-sm text-ink-500">Sin ventas reales en el período seleccionado.</p>
+        <p className="mt-3 text-center text-sm text-graphite-500">Sin ventas reales en el período seleccionado.</p>
       )}
     </div>
   );

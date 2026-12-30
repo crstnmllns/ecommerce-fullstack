@@ -81,7 +81,7 @@ export default function Checkout() {
 
       {items.length === 0 ? (
         <Card className="mx-auto max-w-xl rounded-[1.75rem] border-sand-200 p-10 text-center shadow-store">
-          <p role="status" className="ui-store-muted">Tu carrito está vacío.</p>
+          <p role="status" className="ui-muted-text">Tu carrito está vacío.</p>
           <Link to="/products" className="ui-button-accent mt-6">Ir al catálogo</Link>
         </Card>
       ) : (

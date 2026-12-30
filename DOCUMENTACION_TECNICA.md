@@ -80,7 +80,6 @@ Las versiones indicadas son los rangos declarados en los manifiestos (`package.j
 | bcryptjs `^3.0.2` | Hash de contraseña y comparación durante login. | Hook y método en `backend/src/models/User.js`. |
 | Stripe Node `^18.1.1` | Creación de sesiones de Stripe Checkout en el servidor. | `backend/src/services/checkoutService.js`. |
 | Stripe.js `^1.49.0` | Redirección del navegador a Checkout con el identificador de sesión. | `frontend/src/pages/Checkout.tsx`. |
-| `@stripe/react-stripe-js ^2.1.0` | Dependencia disponible para integración Stripe en React; no se importa en el código observado. | `frontend/package.json`. |
 | CORS `^2.8.5` | Restringe orígenes permitidos en solicitudes de navegador; lista configurable, rechazo `403` y headers de exportación expuestos. | Configuración en `backend/src/server.js`. |
 | dotenv `^16.5.0` | Carga variables desde `.env` en backend. | `backend/src/config/config.ts`. |
 | Zod `^4.6.7` | Valida cuerpos y parámetros de las solicitudes en el servidor. | `backend/src/validators/requestSchemas.js`, rutas API y `backend/src/middleware/validateRequest.js`. |
@@ -212,7 +211,7 @@ Este total sirve para presentar la interfaz, pero no debe ser fuente autoritativ
 
 Se usan utilidades Tailwind directamente en JSX, por ejemplo `grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4` en `frontend/src/pages/Products.jsx`, además de contenedores flexibles y breakpoints en la vista de detalle. La intención es adaptar catálogo y producto a distintos tamaños.
 
-Los tokens `canvas`, `sand`, `graphite` y `accent` en `frontend/tailwind.config.js` son la base visual de toda la web; `brand`, `ink`, `slate` y `gray` se reasignan a esa paleta para unificar los componentes anteriores sin alterar su comportamiento. `frontend/index.html` carga DM Sans para interfaz y Fraunces para `h1`/`h2`, con fallback del sistema, y `frontend/src/index.css` agrupa utilidades `ui-*`, `ui-store-*`, `ui-eyebrow` y `ui-alert-error`. El sidebar admin y `SalesChart` también usan la nueva paleta.
+Los tokens `canvas`, `sand`, `graphite` y `accent` en `frontend/tailwind.config.js` son la única base visual de toda la web; se retiraron los alias `brand`, `ink`, `slate` y `gray`. `frontend/index.html` carga DM Sans para interfaz y Fraunces para `h1`/`h2`, con fallback del sistema, y `frontend/src/index.css` agrupa utilidades `ui-*` para botones, títulos, textos, tarjetas, secciones de tienda y alertas, sin duplicados. Los componentes locales de `frontend/src/components/ui/` no requieren CLI ni variables CSS de shadcn (`components.json` fue retirado). El sidebar admin y `SalesChart` usan la misma paleta.
 
 `HeroCarousel` usa `role="region"`, `role="tabpanel"`, `role="tablist"`, `aria-selected`, `aria-controls` y `aria-live` mientras está en pausa, con roving `tabIndex` (solo la pestaña activa es tabulable), navegación por flechas/Home/End, botón explícito Pausar/Reanudar y soporte de swipe; pausa el autoplay al interactuar y respeta `prefers-reduced-motion`. Los tokens de acento y placeholder se ajustaron para contraste AA (≥4.5:1), y los errores de sincronización/exportación del admin usan `role="alert"` con estilo de error; `AdminTable` agrega `scope="col"`/`aria-busy` y `SalesChart` localiza su etiqueta accesible e incluye valores.
 
@@ -691,7 +690,7 @@ Prioridad sugerida: **P0** bloquea seguridad/integridad de una operación; **P1*
 | P2 (parcialmente implementado) | Reforzar actualización Mongoose | `runValidators` activo en actualizaciones, allowlist Zod estricta, validaciones de query y sincronización/export con límites; el esquema Mongoose de `Product` sigue más permisivo que Zod para escrituras directas. |
 | P3 (parcialmente implementado) | Automatizar calidad | CI por Pull Request y push a `main`, lint/typecheck/pruebas en backend y frontend, build de frontend y pruebas de admin/sync/readiness/scripts. Evaluar formato automático y cobertura. |
 | P3 (implementado) | Mejorar mantenibilidad | `README`, `DOCUMENTACION_TECNICA.md` y `.github/copilot-instructions.md` sincronizados con stack, scripts, seed, API admin, catálogo, auth y limitaciones actuales. |
-| P3 | Revisar dependencias | `@stripe/react-stripe-js` y `nodemon` aparecen declaradas pero no se usan; retirarlas cuando se limpie el manifiesto. |
+| P3 (implementado) | Revisar dependencias | Se retiraron `@stripe/react-stripe-js` del frontend y `nodemon` del backend por no usarse en el código ni en scripts; los manifiestos y lockfiles solo declaran dependencias activas. |
 
 ---
 

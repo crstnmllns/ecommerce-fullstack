@@ -134,9 +134,9 @@ export default function HeroCarousel() {
             className="grid lg:grid-cols-[1.05fr_0.95fr]"
           >
             <div className="relative z-10 px-6 py-12 sm:px-10 lg:px-16 lg:py-20">
-              <p className="ui-store-eyebrow">{slide.eyebrow}</p>
-              <h1 className="ui-store-heading mt-4 max-w-xl">{slide.title}</h1>
-              <p className="ui-store-muted mt-5 max-w-lg">{slide.description}</p>
+              <p className="ui-eyebrow">{slide.eyebrow}</p>
+              <h1 className="ui-page-heading mt-4 max-w-xl lg:text-5xl">{slide.title}</h1>
+              <p className="ui-muted-text mt-5 max-w-lg">{slide.description}</p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <Link
                   to={`/products?category=${encodeURIComponent(slide.category)}`}
