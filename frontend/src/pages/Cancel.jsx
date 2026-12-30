@@ -1,6 +1,13 @@
+import { useEffect } from 'react';
 import StatusState from '../components/StatusState';
 
+const PENDING_ORDER_KEY = 'pendingOrderId';
+
 export default function Cancel() {
+  useEffect(() => {
+    sessionStorage.removeItem(PENDING_ORDER_KEY);
+  }, []);
+
   return (
     <StatusState
       eyebrow="Pago"

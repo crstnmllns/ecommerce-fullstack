@@ -487,6 +487,31 @@ test('order status endpoint validates IDs and returns persisted status', async (
   assert.deepEqual(await missing.json(), { message: 'Pedido no encontrado.' });
 });
 
+test('order status for authenticated orders is restricted to their owner', async (context) => {
+  const orderId = '507f1f77bcf86cd799439011';
+  const ownerId = '507f1f77bcf86cd799439012';
+  context.mock.method(Order, 'findById', async () => ({
+    status: 'paid',
+    inventoryStatus: 'applied',
+    userId: ownerId
+  }));
+
+  const unauthenticated = await send(`/api/payments/orders/${orderId}/status`);
+  assert.equal(unauthenticated.status, 404);
+
+  const otherUser = await send(`/api/payments/orders/${orderId}/status`, {
+    headers: { Authorization: `Bearer ${userToken()}` }
+  });
+  assert.equal(otherUser.status, 404);
+
+  const ownerToken = jwt.sign({ id: ownerId, role: 'user' }, process.env.JWT_SECRET);
+  const owner = await send(`/api/payments/orders/${orderId}/status`, {
+    headers: { Authorization: `Bearer ${ownerToken}` }
+  });
+  assert.equal(owner.status, 200);
+  assert.deepEqual(await owner.json(), { status: 'paid', inventoryStatus: 'applied' });
+});
+
 test('checkout builds Stripe line items from current MongoDB product data', async (context) => {
   const productId = '507f1f77bcf86cd799439011';
   const product = {

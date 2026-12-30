@@ -17,7 +17,7 @@ export const createCheckoutSession = async (req, res, next) => {
 
 export const getOrderStatus = async (req, res, next) => {
   try {
-    const status = await getOrderStatusService(req.params.orderId);
+    const status = await getOrderStatusService(req.params.orderId, req.user?.id);
     res.json(status);
   } catch (err) {
     next(err);
