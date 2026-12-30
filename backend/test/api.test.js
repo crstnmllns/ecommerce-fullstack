@@ -345,7 +345,14 @@ test('authenticated requests can exercise product CRUD without a database', asyn
     this._id = productId;
     return this;
   });
-  context.mock.method(Product, 'find', async () => [product]);
+  const productQuery = {
+    sort() { return this; },
+    skip() { return this; },
+    limit() { return this; },
+    lean: async () => [product]
+  };
+  context.mock.method(Product, 'find', () => productQuery);
+  context.mock.method(Product, 'countDocuments', async () => 1);
   context.mock.method(Product, 'findById', async () => product);
   context.mock.method(Product, 'findByIdAndUpdate', async (_id, _payload, options) => {
     updateOptions = options;
@@ -364,7 +371,13 @@ test('authenticated requests can exercise product CRUD without a database', asyn
 
   const list = await send('/api/products');
   assert.equal(list.status, 200);
-  assert.equal((await list.json()).length, 1);
+  assert.equal((await list.json()).products.length, 1);
+  assert.deepEqual((await (await send('/api/products?q=test&category=Zapatillas&page=2&limit=5')).json()).pagination, {
+    page: 2,
+    limit: 5,
+    total: 1,
+    pages: 1
+  });
 
   const detail = await send(`/api/products/${productId}`);
   assert.equal(detail.status, 200);
@@ -384,6 +397,40 @@ test('authenticated requests can exercise product CRUD without a database', asyn
   });
   assert.equal(deleted.status, 200);
   assert.deepEqual(await deleted.json(), { message: 'Producto eliminado' });
+});
+
+test('product catalog supports text search, category filtering, and pagination', async (context) => {
+  let receivedFilter;
+  let skipValue;
+  let limitValue;
+  const query = {
+    sort() { return this; },
+    skip(value) { skipValue = value; return this; },
+    limit(value) { limitValue = value; return this; },
+    lean: async () => [{ _id: 'p1', name: 'Zapatilla urbana', category: 'Zapatillas' }]
+  };
+  context.mock.method(Product, 'find', (filter) => {
+    receivedFilter = filter;
+    return query;
+  });
+  context.mock.method(Product, 'countDocuments', async () => 21);
+
+  const response = await send('/api/products?q=zapa&category=Zapatillas&page=2&limit=10');
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.products.length, 1);
+  assert.equal(body.products[0]._id, 'p1');
+  assert.deepEqual(body.pagination, { page: 2, limit: 10, total: 21, pages: 3 });
+  assert.equal(skipValue, 10);
+  assert.equal(limitValue, 10);
+  assert.ok(Array.isArray(receivedFilter.$and));
+  assert.ok(receivedFilter.$and[0].$or[0].name.test('ZAPATILLA'));
+  assert.ok(receivedFilter.$and[1].category.test('zapatillas'));
+
+  const invalidPage = await send('/api/products?page=0');
+  assert.equal(invalidPage.status, 400);
+  const invalidLimit = await send('/api/products?limit=51');
+  assert.equal(invalidLimit.status, 400);
 });
 
 test('product validation rejects invalid values and fields outside the allowlist', async (context) => {

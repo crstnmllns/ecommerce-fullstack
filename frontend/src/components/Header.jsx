@@ -165,9 +165,9 @@ export default function Header() {
 
           <div className="flex items-center gap-2">
             <Link
-              to="/products"
+              to="/products#catalog-search"
               onClick={closeMenu}
-              aria-label="Ver catálogo"
+              aria-label="Buscar en el catálogo"
               className="hidden h-10 w-10 items-center justify-center rounded-full border border-sand-200 bg-white text-graphite-700 hover:border-accent-300 hover:text-accent-700 focus:outline-none focus:ring-2 focus:ring-accent-500 sm:inline-flex"
             >
               <SearchIcon />
