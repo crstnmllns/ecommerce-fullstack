@@ -100,6 +100,7 @@
 - Product form `category` is optional in the backend schema with a default in Mongoose; description/imageURL/stock are also optional on create.
 - `@stripe/stripe-js` is the only Stripe browser dependency; keep frontend and backend manifests free of unused packages and lockfiles in sync.
 - `Success.jsx`/`Cancel.jsx` and order status checks are hardened against foreign `orderId` values and stale sessions; keep this behavior.
+- Admin routes and Checkout are lazy-loaded with `React.lazy`/`Suspense`; Checkout imports `@stripe/stripe-js` dynamically when payment starts. Keep code splitting, memoized context values and lazy/async product images when editing these areas.
 - No structured logging, Helmet/CSP or distributed rate-limit store is configured.
 
 ## Environment and secrets

@@ -1,4 +1,4 @@
-import { createContext, useState, useEffect } from 'react';
+import { createContext, useCallback, useEffect, useMemo, useState } from 'react';
 import api from '../services/api';
 
 export const AuthContext = createContext();
@@ -65,31 +65,41 @@ export function AuthProvider({ children }) {
     };
   }, [sessionAttempt]);
 
-  const retryAuth = () => setSessionAttempt((attempt) => attempt + 1);
+  const retryAuth = useCallback(() => setSessionAttempt((attempt) => attempt + 1), []);
 
-  const login = async (email, password) => {
+  const login = useCallback(async (email, password) => {
     const { data } = await api.post('/auth/login', { email, password });
     localStorage.setItem('token', data.token);
     api.defaults.headers.common.Authorization = `Bearer ${data.token}`;
     setAuthError(null);
     setUser(data.user);
     setIsLoading(false);
-  };
+  }, []);
 
-  const signup = async (name, email, password) => {
+  const signup = useCallback(async (name, email, password) => {
     await api.post('/auth/signup', { name, email, password });
-  };
+  }, []);
 
-  const logout = () => {
+  const logout = useCallback(() => {
     setUser(null);
     localStorage.removeItem('token');
     delete api.defaults.headers.common.Authorization;
     setAuthError(null);
     setIsLoading(false);
-  };
+  }, []);
+
+  const value = useMemo(() => ({
+    user,
+    login,
+    signup,
+    logout,
+    retryAuth,
+    isLoading,
+    authError
+  }), [user, login, signup, logout, retryAuth, isLoading, authError]);
 
   return (
-    <AuthContext.Provider value={{ user, login, signup, logout, retryAuth, isLoading, authError }}>
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   );

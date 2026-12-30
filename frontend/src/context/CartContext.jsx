@@ -1,4 +1,4 @@
-import { createContext, useCallback, useEffect, useState } from 'react';
+import { createContext, useCallback, useEffect, useMemo, useState } from 'react';
 
 export const CartContext = createContext();
 export const CART_STORAGE_KEY = 'cartItems';
@@ -85,19 +85,26 @@ export function CartProvider({ children }) {
     setItems([]);
   }, []);
 
-  const total = items.reduce((sum, item) => sum + item.price * item.qty, 0);
-  const itemCount = items.reduce((sum, item) => sum + item.qty, 0);
+  const { total, itemCount } = useMemo(() => items.reduce(
+    (totals, item) => ({
+      total: totals.total + item.price * item.qty,
+      itemCount: totals.itemCount + item.qty
+    }),
+    { total: 0, itemCount: 0 }
+  ), [items]);
+
+  const value = useMemo(() => ({
+    items,
+    addToCart,
+    updateQuantity,
+    removeFromCart,
+    clearCart,
+    total,
+    itemCount
+  }), [items, addToCart, updateQuantity, removeFromCart, clearCart, total, itemCount]);
 
   return (
-    <CartContext.Provider value={{
-      items,
-      addToCart,
-      updateQuantity,
-      removeFromCart,
-      clearCart,
-      total,
-      itemCount
-    }}>
+    <CartContext.Provider value={value}>
       {children}
     </CartContext.Provider>
   );
