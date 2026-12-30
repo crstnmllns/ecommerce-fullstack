@@ -5,7 +5,8 @@ export const createCheckoutSession = async (req, res, next) => {
   try {
     const { session, orderId } = await createSession(req.body.items, {
       successUrl: `${req.headers.origin}/success`,
-      cancelUrl: `${req.headers.origin}/cancel`
+      cancelUrl: `${req.headers.origin}/cancel`,
+      userId: req.user?.id
     });
 
     res.json({ sessionId: session.id, orderId });
