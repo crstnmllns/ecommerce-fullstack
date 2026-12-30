@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" role="img" aria-label="Zapatillas deportivas">
+  <rect width="640" height="480" fill="#eef2ff"/>
+  <path d="M120 300c40-20 70-70 120-80 35-7 60 10 95 25 45 20 95 22 165 45 25 8 40 25 40 48v22H100v-30c0-12 8-24 20-30z" fill="#1e293b"/>
+  <path d="M100 360h440v32H100z" fill="#cbd5e1"/>
+  <path d="M190 240c30-12 55-16 75-8l-10 62c-35 2-60 10-85 22z" fill="#4f46e5"/>
+  <path d="M300 250c35 8 55 18 80 34l-20 50c-30-12-55-20-85-24z" fill="#818cf8"/>
+  <circle cx="470" cy="330" r="12" fill="#f8fafc"/>
+  <text x="320" y="440" text-anchor="middle" font-family="sans-serif" font-size="28" font-weight="700" fill="#3730a3">Zapatillas</text>
+</svg>
