@@ -76,6 +76,16 @@ export function AuthProvider({ children }) {
     setIsLoading(false);
   }, []);
 
+  const loginWithGoogle = useCallback(async (credential) => {
+    const { data } = await api.post('/auth/google', { credential });
+    localStorage.setItem('token', data.token);
+    api.defaults.headers.common.Authorization = `Bearer ${data.token}`;
+    setAuthError(null);
+    setUser(data.user);
+    setIsLoading(false);
+    return data.user;
+  }, []);
+
   const signup = useCallback(async (name, email, password) => {
     await api.post('/auth/signup', { name, email, password });
   }, []);
@@ -105,6 +115,7 @@ export function AuthProvider({ children }) {
   const value = useMemo(() => ({
     user,
     login,
+    loginWithGoogle,
     signup,
     logout,
     updateProfile,
@@ -112,7 +123,7 @@ export function AuthProvider({ children }) {
     retryAuth,
     isLoading,
     authError
-  }), [user, login, signup, logout, updateProfile, changePassword, retryAuth, isLoading, authError]);
+  }), [user, login, loginWithGoogle, signup, logout, updateProfile, changePassword, retryAuth, isLoading, authError]);
 
   return (
     <AuthContext.Provider value={value}>
