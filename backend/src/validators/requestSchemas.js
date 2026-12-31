@@ -127,6 +127,12 @@ export const orderIdSchema = z.strictObject({
   orderId: objectIdSchema
 });
 
+export const refundOrderSchema = z.strictObject({
+  amount: z.number().int().positive().max(1_000_000_000).optional(),
+  reason: z.enum(['duplicate', 'fraudulent', 'requested_by_customer']).optional(),
+  idempotencyKey: z.string().trim().regex(/^[A-Za-z0-9_-]{8,100}$/, 'La clave de idempotencia no es válida.').optional()
+});
+
 export const userOrdersQuerySchema = z.strictObject({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(10)

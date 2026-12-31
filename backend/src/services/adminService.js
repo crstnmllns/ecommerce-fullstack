@@ -299,6 +299,7 @@ export const getAdminPayments = async ({ from, to, period, refundStatus, page = 
       .select({
         stripeSessionId: 1,
         stripePaymentIntentId: 1,
+        stripeRefundId: 1,
         totalAmount: 1,
         refundedAmount: 1,
         netAmount: 1,
@@ -306,6 +307,7 @@ export const getAdminPayments = async ({ from, to, period, refundStatus, page = 
         status: 1,
         paymentStatus: 1,
         refundStatus: 1,
+        inventoryStatus: 1,
         createdAt: 1
       })
       .lean(),
