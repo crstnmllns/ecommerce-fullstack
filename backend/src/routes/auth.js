@@ -2,6 +2,7 @@ import express from 'express';
 import {
   changePassword,
   getCurrentUser,
+  googleLogin,
   login,
   signup,
   updateProfile
@@ -12,6 +13,7 @@ import { validateBody } from '../middleware/validateRequest.js';
 import { rateLimitConfig } from '../config/rateLimits.js';
 import {
   changePasswordSchema,
+  googleAuthSchema,
   loginSchema,
   profileUpdateSchema,
   signupSchema
@@ -28,5 +30,6 @@ router.patch('/profile', isAuth, validateBody(profileUpdateSchema), updateProfil
 router.post('/change-password', isAuth, authRateLimit, validateBody(changePasswordSchema), changePassword);
 router.post('/signup', authRateLimit, validateBody(signupSchema), signup);
 router.post('/login', authRateLimit, validateBody(loginSchema), login);
+router.post('/google', authRateLimit, validateBody(googleAuthSchema), googleLogin);
 
 export default router;

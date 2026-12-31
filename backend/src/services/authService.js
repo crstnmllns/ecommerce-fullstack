@@ -3,14 +3,14 @@ import jwt from 'jsonwebtoken';
 import { config } from '../config/config.js';
 import { HttpError } from '../errors/HttpError.js';
 
-const toPublicUser = (user) => ({
+export const toPublicUser = (user) => ({
   id: user._id,
   name: user.name,
   email: user.email,
   role: user.role
 });
 
-const issueToken = (user) => jwt.sign(
+export const issueToken = (user) => jwt.sign(
   { id: user._id, role: user.role, tv: user.tokenVersion || 0 },
   config.jwtSecret,
   { expiresIn: '2h' }

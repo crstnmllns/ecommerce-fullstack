@@ -10,4 +10,5 @@ export interface AppConfig {
   cloudinaryApiKey: string | undefined;
   cloudinaryApiSecret: string | undefined;
   cloudinaryFolder: string;
+  googleClientId: string | undefined;
 }

@@ -5,6 +5,7 @@ import {
   signupService,
   updateProfileService
 } from '../services/authService.js';
+import { googleLoginService } from '../services/googleAuthService.js';
 
 export const getCurrentUser = async (req, res, next) => {
   try {
@@ -37,6 +38,15 @@ export const updateProfile = async (req, res, next) => {
   try {
     const user = await updateProfileService(req.user.id, req.body);
     res.json({ user });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const googleLogin = async (req, res, next) => {
+  try {
+    const { token, user } = await googleLoginService(req.body.credential);
+    res.json({ token, user });
   } catch (error) {
     next(error);
   }
