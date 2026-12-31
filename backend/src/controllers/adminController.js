@@ -7,6 +7,10 @@ import {
   getAdminSummary
 } from '../services/adminService.js';
 import { syncHistoricalStripeData } from '../services/stripeSyncService.js';
+import {
+  getReconciliationOverview,
+  reconcileOrderPayment
+} from '../services/paymentReconciliationService.js';
 
 export const getDashboardSummary = async (req, res, next) => {
   try {
@@ -69,6 +73,24 @@ export const exportOrders = async (req, res, next) => {
 export const syncStripeHistory = async (_req, res, next) => {
   try {
     const result = await syncHistoricalStripeData();
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getStripeReconciliation = async (_req, res, next) => {
+  try {
+    const result = await getReconciliationOverview();
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const reconcileStripeOrder = async (req, res, next) => {
+  try {
+    const result = await reconcileOrderPayment(req.params.orderId);
     res.json(result);
   } catch (error) {
     next(error);
