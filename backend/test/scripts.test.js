@@ -46,3 +46,9 @@ test('seed script requires MONGO_URI before connecting', async () => {
   assert.equal(result.code, 1);
   assert.match(result.stderr, /Falta MONGO_URI/);
 });
+
+test('migrate-images-to-s3 script requires MONGO_URI before connecting', async () => {
+  const result = await runScript('migrate-images-to-s3.js');
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /Falta MONGO_URI/);
+});

@@ -1,6 +1,8 @@
 import { config } from '../../config/config.js';
 import { HttpError } from '../../errors/HttpError.js';
 import { createCloudinaryAdapter } from './cloudinaryAdapter.js';
+import { createMemoryStorageAdapter } from './memoryAdapter.js';
+import { createS3Adapter } from './s3Adapter.js';
 
 let currentService;
 
@@ -47,6 +49,24 @@ export const getStorageService = () => {
           apiSecret: config.cloudinaryApiSecret,
           folder: config.cloudinaryFolder
         })
+      });
+    } else if (provider === 's3') {
+      currentService = createStorageService({
+        provider,
+        defaultAdapter: createS3Adapter({
+          endpoint: config.s3Endpoint,
+          region: config.s3Region,
+          bucket: config.s3Bucket,
+          accessKeyId: config.s3AccessKeyId,
+          secretAccessKey: config.s3SecretAccessKey,
+          publicUrl: config.s3PublicUrl,
+          folder: config.s3Folder
+        })
+      });
+    } else if (provider === 'memory') {
+      currentService = createStorageService({
+        provider,
+        defaultAdapter: createMemoryStorageAdapter()
       });
     } else {
       currentService = createStorageService({ provider });

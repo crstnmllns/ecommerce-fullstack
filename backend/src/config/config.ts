@@ -16,6 +16,13 @@ export const config: AppConfig = {
   cloudinaryApiKey: process.env.CLOUDINARY_API_KEY,
   cloudinaryApiSecret: process.env.CLOUDINARY_API_SECRET,
   cloudinaryFolder: process.env.CLOUDINARY_FOLDER?.trim() || 'ecommerce/products',
+  s3Endpoint: process.env.S3_ENDPOINT?.trim(),
+  s3Region: process.env.S3_REGION?.trim() || 'auto',
+  s3Bucket: process.env.S3_BUCKET?.trim(),
+  s3AccessKeyId: process.env.S3_ACCESS_KEY_ID?.trim(),
+  s3SecretAccessKey: process.env.S3_SECRET_ACCESS_KEY?.trim(),
+  s3PublicUrl: process.env.S3_PUBLIC_URL?.trim() || undefined,
+  s3Folder: process.env.S3_FOLDER?.trim() || 'ecommerce/products',
   googleClientId: process.env.GOOGLE_CLIENT_ID?.trim(),
   emailProvider: (process.env.EMAIL_PROVIDER || (process.env.NODE_ENV === 'production' ? 'none' : 'console')).trim().toLowerCase(),
   emailFrom: process.env.EMAIL_FROM?.trim(),
@@ -74,7 +81,28 @@ export const validateConfig = (environment = process.env) => {
   if (cloudinaryRequested) {
     const missingCloudinary = cloudinaryKeys.filter((key) => !environment[key]?.trim());
     if (missingCloudinary.length > 0) {
-      throw new Error(`El almacenamiento de imágenes requiere: ${missingCloudinary.join(', ')}.`);
+      throw new Error(`El almacenamiento de imǭgenes requiere: ${missingCloudinary.join(', ')}.`);
+    }
+  }
+
+  const s3Keys = ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'];
+  const hasS3Values = s3Keys.some((key) => Boolean(environment[key]?.trim()));
+  const s3Requested = storageProvider === 's3' || hasS3Values;
+  if (s3Requested) {
+    const missingS3 = s3Keys.filter((key) => !environment[key]?.trim());
+    if (missingS3.length > 0) {
+      throw new Error(`El almacenamiento S3-compatible requiere: ${missingS3.join(', ')}.`);
+    }
+
+    for (const key of ['S3_ENDPOINT', 'S3_PUBLIC_URL']) {
+      const value = environment[key]?.trim();
+      if (!value) continue;
+      try {
+        const parsed = new URL(value);
+        if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('protocol');
+      } catch {
+        throw new Error(`${key} debe ser una URL http(s) vǭlida.`);
+      }
     }
   }
 
