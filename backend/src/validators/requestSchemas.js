@@ -112,6 +112,11 @@ export const orderIdSchema = z.strictObject({
   orderId: objectIdSchema
 });
 
+export const userOrdersQuerySchema = z.strictObject({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(10)
+});
+
 export const cartUpdateSchema = z.strictObject({
   items: z.array(z.strictObject({
     productId: objectIdSchema,

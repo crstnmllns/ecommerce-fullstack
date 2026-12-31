@@ -6,6 +6,7 @@ import paymentRoutes from './routes/payments.js';
 import stripeWebhookRoutes from './routes/stripeWebhook.js';
 import adminRoutes from './routes/admin.js';
 import cartRoutes from './routes/cart.js';
+import orderRoutes from './routes/orders.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { HttpError } from './errors/HttpError.js';
 import { config, validateConfig } from './config/config.ts';
@@ -66,6 +67,7 @@ app.use('/api/products', productRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/cart', cartRoutes);
+app.use('/api/orders', orderRoutes);
 
 app.use((_req, _res, next) => {
   next(new HttpError(404, 'Ruta no encontrada.'));

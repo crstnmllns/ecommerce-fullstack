@@ -1,11 +1,33 @@
 import { useContext, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
+import api from '../services/api';
 import { getApiErrorMessage } from '../utils/getApiErrorMessage';
 import StatusState from '../components/StatusState';
 import { Button } from '../components/ui/Button';
 import { Card, CardContent } from '../components/ui/Card';
 import { Input } from '../components/ui/Input';
 import { Label } from '../components/ui/Label';
+
+const orderStatusLabels = {
+  pending: 'Pendiente',
+  paid: 'Pagado',
+  failed: 'Fallido',
+  expired: 'Expirado'
+};
+
+const orderStatusClasses = {
+  pending: 'bg-amber-50 text-amber-800',
+  paid: 'bg-green-50 text-green-800',
+  failed: 'bg-red-50 text-red-800',
+  expired: 'bg-sand-100 text-graphite-600'
+};
+
+const formatOrderDate = (value) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Fecha no disponible';
+  return new Intl.DateTimeFormat('es-CL', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+};
 
 export default function Profile() {
   const { user, isLoading, updateProfile, changePassword } = useContext(AuthContext);
@@ -19,10 +41,51 @@ export default function Profile() {
   const [passwordMessage, setPasswordMessage] = useState('');
   const [passwordError, setPasswordError] = useState('');
   const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const [orders, setOrders] = useState([]);
+  const [ordersPagination, setOrdersPagination] = useState({ page: 1, pages: 1, total: 0 });
+  const [ordersPage, setOrdersPage] = useState(1);
+  const [ordersAttempt, setOrdersAttempt] = useState(0);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [ordersError, setOrdersError] = useState('');
 
   useEffect(() => {
     setName(user?.name || '');
   }, [user?.name]);
+
+  useEffect(() => {
+    if (isLoading || !user) {
+      setOrders([]);
+      setOrdersPagination({ page: 1, pages: 1, total: 0 });
+      setOrdersError('');
+      setOrdersLoading(false);
+      return undefined;
+    }
+
+    let active = true;
+    setOrdersLoading(true);
+    setOrdersError('');
+    api.get('/orders', { params: { page: ordersPage, limit: 5 } })
+      .then(({ data }) => {
+        if (!active) return;
+        setOrders(Array.isArray(data.orders) ? data.orders : []);
+        setOrdersPagination({
+          page: data.pagination?.page || ordersPage,
+          pages: data.pagination?.pages || 1,
+          total: data.pagination?.total || 0
+        });
+      })
+      .catch((error) => {
+        if (!active) return;
+        setOrdersError(getApiErrorMessage(error, 'No se pudo cargar el historial de pedidos. Inténtalo nuevamente.'));
+      })
+      .finally(() => {
+        if (active) setOrdersLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [user, isLoading, ordersPage, ordersAttempt]);
 
   if (isLoading) {
     return <StatusState eyebrow="Cuenta" title="Verificando sesión..." />;
@@ -127,6 +190,88 @@ export default function Profile() {
                 {isSavingProfile ? 'Guardando...' : 'Guardar nombre'}
               </Button>
             </form>
+          </CardContent>
+        </Card>
+
+        <Card className="mt-6 rounded-[1.75rem] border-sand-200 p-2 shadow-store sm:p-4">
+          <CardContent className="p-6">
+            <h2 className="font-display text-xl font-bold text-graphite-900">Mis pedidos</h2>
+            <p className="mt-1 text-sm text-graphite-500">Consulta el estado y detalle de tus compras anteriores.</p>
+            <div className="mt-5" aria-busy={ordersLoading}>
+              {ordersLoading && <p role="status" className="text-sm text-graphite-500">Cargando pedidos...</p>}
+              {!ordersLoading && ordersError && (
+                <div role="alert" className="ui-alert-error flex flex-wrap items-center justify-between gap-3">
+                  <span>{ordersError}</span>
+                  <Button type="button" variant="outline" className="min-h-9" onClick={() => setOrdersAttempt((attempt) => attempt + 1)}>
+                    Reintentar
+                  </Button>
+                </div>
+              )}
+              {!ordersLoading && !ordersError && orders.length === 0 && (
+                <div role="status" className="rounded-xl border border-dashed border-sand-200 bg-sand-50/50 px-5 py-8 text-center">
+                  <p className="text-sm font-semibold text-graphite-600">Aún no tienes pedidos.</p>
+                  <Link to="/products" className="ui-button-accent mt-4">Ir al catálogo</Link>
+                </div>
+              )}
+              {!ordersLoading && !ordersError && orders.length > 0 && (
+                <>
+                  <ul className="space-y-3">
+                    {orders.map((order) => (
+                      <li key={order._id} className="rounded-xl border border-sand-200 p-4">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <p className="font-display text-sm font-bold text-graphite-900">
+                              Pedido #{String(order._id).slice(-8).toUpperCase()}
+                            </p>
+                            <p className="mt-1 text-xs text-graphite-500">{formatOrderDate(order.createdAt)}</p>
+                          </div>
+                          <span className={`rounded-full px-3 py-1 text-xs font-bold ${orderStatusClasses[order.status] || 'bg-sand-100 text-graphite-600'}`}>
+                            {orderStatusLabels[order.status] || order.status}
+                          </span>
+                        </div>
+                        <ul className="mt-3 space-y-1 text-sm text-graphite-600">
+                          {(order.items || []).map((item, index) => (
+                            <li key={`${item.productId}-${index}`} className="flex justify-between gap-3">
+                              <span>{item.quantity} × {item.name}</span>
+                              <span className="shrink-0 font-semibold text-graphite-800">${Number(item.subtotal || 0).toLocaleString('es-CL')}</span>
+                            </li>
+                          ))}
+                        </ul>
+                        <div className="mt-3 flex items-center justify-between border-t border-sand-100 pt-3">
+                          <span className="text-sm font-semibold text-graphite-700">Total</span>
+                          <span className="font-display text-lg font-extrabold text-accent-700">${Number(order.totalAmount || 0).toLocaleString('es-CL')}</span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                  {ordersPagination.pages > 1 && (
+                    <div className="mt-4 flex items-center justify-between gap-3">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="min-h-9"
+                        onClick={() => setOrdersPage((page) => Math.max(1, page - 1))}
+                        disabled={ordersPagination.page <= 1}
+                      >
+                        Anterior
+                      </Button>
+                      <span className="text-xs font-semibold text-graphite-500">
+                        Página {ordersPagination.page} de {ordersPagination.pages}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="min-h-9"
+                        onClick={() => setOrdersPage((page) => Math.min(ordersPagination.pages, page + 1))}
+                        disabled={ordersPagination.page >= ordersPagination.pages}
+                      >
+                        Siguiente
+                      </Button>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
           </CardContent>
         </Card>
 
