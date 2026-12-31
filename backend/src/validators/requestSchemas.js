@@ -25,6 +25,21 @@ export const profileUpdateSchema = z.strictObject({
   name: z.string().trim().min(1).max(100)
 });
 
+const opaqueTokenSchema = z.string().trim().regex(/^[a-f\d]{64}$/i, 'El token no es válido.');
+
+export const emailVerificationConfirmSchema = z.strictObject({
+  token: opaqueTokenSchema
+});
+
+export const passwordResetRequestSchema = z.strictObject({
+  email: emailSchema
+});
+
+export const passwordResetConfirmSchema = z.strictObject({
+  token: opaqueTokenSchema,
+  newPassword: z.string().min(8).max(72)
+});
+
 export const changePasswordSchema = z.strictObject({
   currentPassword: z.string().min(1).max(72),
   newPassword: z.string().min(8).max(72)

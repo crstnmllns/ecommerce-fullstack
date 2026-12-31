@@ -1,7 +1,11 @@
 import {
   changePasswordService,
+  confirmEmailVerificationService,
+  confirmPasswordResetService,
   getCurrentUserService,
   loginService,
+  requestEmailVerificationService,
+  requestPasswordResetService,
   signupService,
   updateProfileService
 } from '../services/authService.js';
@@ -47,6 +51,38 @@ export const googleLogin = async (req, res, next) => {
   try {
     const { token, user } = await googleLoginService(req.body.credential);
     res.json({ token, user });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const requestEmailVerification = async (req, res, next) => {
+  try {
+    res.json(await requestEmailVerificationService(req.user.id));
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const confirmEmailVerification = async (req, res, next) => {
+  try {
+    res.json(await confirmEmailVerificationService(req.body.token));
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const requestPasswordReset = async (req, res, next) => {
+  try {
+    res.json(await requestPasswordResetService(req.body));
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const confirmPasswordReset = async (req, res, next) => {
+  try {
+    res.json(await confirmPasswordResetService(req.body));
   } catch (error) {
     next(error);
   }

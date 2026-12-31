@@ -6,6 +6,11 @@ const UserSchema = new mongoose.Schema({
   email: { type: String, required: true, unique: true, trim: true, lowercase: true },
   password: { type: String },
   googleId: { type: String, unique: true, sparse: true, trim: true },
+  emailVerified: { type: Boolean, default: false },
+  emailVerificationTokenHash: { type: String, select: false },
+  emailVerificationExpiresAt: { type: Date, select: false },
+  passwordResetTokenHash: { type: String, select: false },
+  passwordResetExpiresAt: { type: Date, select: false },
   tokenVersion: { type: Number, default: 0, min: 0 },
   role: { type: String, enum: ['user', 'admin'], default: 'user' },
   source: { type: String, enum: ['live', 'seed'], default: 'live', index: true }
