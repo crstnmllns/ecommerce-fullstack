@@ -88,15 +88,31 @@ export function AuthProvider({ children }) {
     setIsLoading(false);
   }, []);
 
+  const updateProfile = useCallback(async (name) => {
+    const { data } = await api.patch('/auth/profile', { name });
+    setUser(data.user);
+    return data.user;
+  }, []);
+
+  const changePassword = useCallback(async (currentPassword, newPassword) => {
+    const { data } = await api.post('/auth/change-password', { currentPassword, newPassword });
+    localStorage.setItem('token', data.token);
+    api.defaults.headers.common.Authorization = `Bearer ${data.token}`;
+    setUser(data.user);
+    return data;
+  }, []);
+
   const value = useMemo(() => ({
     user,
     login,
     signup,
     logout,
+    updateProfile,
+    changePassword,
     retryAuth,
     isLoading,
     authError
-  }), [user, login, signup, logout, retryAuth, isLoading, authError]);
+  }), [user, login, signup, logout, updateProfile, changePassword, retryAuth, isLoading, authError]);
 
   return (
     <AuthContext.Provider value={value}>

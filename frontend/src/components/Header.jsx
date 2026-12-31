@@ -90,9 +90,14 @@ export default function Header() {
           <span className="hidden text-sm text-graphite-500 xl:inline">
             Hola, <strong className="font-bold text-graphite-900">{user.name}</strong>
           </span>
-          <span aria-hidden="true" className="grid h-9 w-9 place-items-center rounded-full bg-sand-100 text-sm font-black text-accent-700">
+          <Link
+            to="/profile"
+            onClick={closeMenu}
+            aria-label="Mi perfil"
+            className="grid h-9 w-9 place-items-center rounded-full bg-sand-100 text-sm font-black text-accent-700 hover:ring-2 hover:ring-accent-300 focus:outline-none focus:ring-2 focus:ring-accent-500"
+          >
             {initial}
-          </span>
+          </Link>
           {user.role === 'admin' && (
             <Link to="/admin" onClick={closeMenu} className={isMobile ? 'ui-button-ink w-full' : 'ui-button-ink min-h-10 px-4'}>
               Admin
