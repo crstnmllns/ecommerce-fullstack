@@ -37,23 +37,26 @@ app.use(cors({
     if (!origin || allowedOrigins.has(origin) || isNetlifyPreview) {
       callback(null, true);
     } else {
-      callback(new Error('Not allowed by CORS'));
+      callback(new HttpError(403, 'Origen no permitido.'));
     }
   },
-  credentials: true
+  credentials: true,
+  exposedHeaders: ['X-Export-Total', 'X-Export-Truncated']
 }));
 
 // Stripe signs the exact request bytes, so the webhook must run before JSON parsing.
 app.use('/api/payments/webhook', stripeWebhookRoutes);
 app.use(express.json());
 
-export const readinessHandler = (_req, res) => {
-  if (!isDatabaseReady()) {
+export const createReadinessHandler = (isReady = isDatabaseReady) => (_req, res) => {
+  if (!isReady()) {
     return res.status(503).json({ status: 'not_ready', database: 'disconnected' });
   }
 
   return res.status(200).json({ status: 'ready', database: 'connected' });
 };
+
+export const readinessHandler = createReadinessHandler();
 
 app.get('/health/ready', readinessHandler);
 

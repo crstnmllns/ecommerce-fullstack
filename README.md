@@ -1,6 +1,6 @@
 # E-Commerce Full Stack
 
-Aplicación web de comercio electrónico construida con React y Node.js. Incluye un catálogo de productos, registro e inicio de sesión, carrito en el navegador y creación de una sesión de pago con Stripe Checkout. El backend ofrece una API REST y guarda usuarios y productos en MongoDB.
+Aplicación web de comercio electrónico construida con React y Node.js. Incluye un catálogo con búsqueda, categorías y paginación, registro e inicio de sesión, carrito persistente en el navegador, checkout con Stripe y panel administrativo. El backend ofrece una API REST y guarda usuarios, productos, pedidos y eventos de Stripe en MongoDB.
 
 > El proyecto persiste pedidos, confirma su estado con webhooks firmados y descuenta inventario en la confirmación del pago. No ofrece todavía historial de compras.
 
@@ -8,9 +8,9 @@ Aplicación web de comercio electrónico construida con React y Node.js. Incluye
 
 | Área | Lenguajes y herramientas |
 |---|---|
-| Lenguaje | JavaScript con módulos ES; JSX para componentes de React. |
-| Frontend | React 18, React Router 6, Vite 4, Axios y Tailwind CSS 3. |
-| Backend | Node.js y Express 5. |
+| Lenguaje | TypeScript gradual y JavaScript con módulos ES; JSX/TSX para componentes de React. |
+| Frontend | React 18, React Router 6, Vite 4, Axios, Tailwind CSS 3, Vitest y Testing Library. |
+| Backend | Node.js, Express 5, Zod y `node:test`; `tsx` ejecuta el servidor. |
 | Base de datos | MongoDB con Mongoose 8. |
 | Autenticación | JSON Web Token (JWT) y bcryptjs para el hash de contraseñas. |
 | Pagos | Stripe Checkout mediante Stripe Node y Stripe.js. |
@@ -24,11 +24,11 @@ El frontend está en [`frontend/`](./frontend/) y el servidor/API en [`backend/`
 
 - Consulta del catálogo y detalle de productos.
 - Registro e inicio de sesión con token JWT y restauración de la sesión vigente al recargar.
-- Carrito de compras en memoria con contador por unidades, no por líneas de producto.
+- Carrito persistente en `localStorage`, con contador por unidades, edición de cantidades y límites por stock.
 - Navegación móvil accesible y página 404 para rutas desconocidas.
 - Estados de carga, errores recuperables y estados vacíos en autenticación, catálogo, formularios y checkout.
 - Creación, edición y eliminación de productos solo para administradores.
-- Inicio de una sesión de Stripe Checkout y páginas de retorno de éxito/cancelación.
+- Inicio de una sesión de Stripe Checkout, páginas de retorno y consulta segura del estado del pedido.
 
 El registro público siempre crea cuentas con rol `user`. Las escrituras del catálogo requieren un JWT con rol `admin`; las lecturas siguen siendo públicas. El catálogo, carrito y pagos deben considerarse una implementación básica, no un flujo transaccional de producción.
 
@@ -58,9 +58,9 @@ STRIPE_SECRET_KEY=<CLAVE_SECRETA_DE_STRIPE>
 STRIPE_WEBHOOK_SECRET=<SECRETO_DE_FIRMA_DEL_WEBHOOK>
 ```
 
-`MONGO_URI` y `JWT_SECRET` son necesarios para la aplicación. `STRIPE_SECRET_KEY` se requiere para crear sesiones de pago y `STRIPE_WEBHOOK_SECRET` para aceptar webhooks firmados. Reemplaza los valores de ejemplo; usa las credenciales de prueba de Stripe durante el desarrollo. No compartas ni confirmes el archivo `.env`.
+`MONGO_URI` y `JWT_SECRET` son necesarios para la aplicación. Si se define `STRIPE_SECRET_KEY` o `STRIPE_WEBHOOK_SECRET`, ambos pasan a ser obligatorios al iniciar; si ninguno está presente, los pagos quedan deshabilitados. Reemplaza los valores de ejemplo; usa las credenciales de prueba de Stripe durante el desarrollo. No compartas ni confirmes el archivo `.env`.
 
-El backend valida `MONGO_URI` y `JWT_SECRET` al iniciar y solo abre el puerto después de conectarse a MongoDB. Para crear sesiones de pago se requieren `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` y MongoDB configurado como replica set, porque la confirmación del pago actualiza el pedido y todos sus productos en una transacción. Si MongoDB está en modo standalone, el checkout responde `503` antes de crear la sesión. `STRIPE_SECRET_KEY` puede omitirse si no vas a usar pagos. El endpoint `GET http://localhost:5000/health/ready` devuelve `200` cuando MongoDB está conectada y `503` si no está lista.
+Al iniciar, el backend valida `MONGO_URI`, `JWT_SECRET`, el rango de `PORT`, la configuración completa de Stripe cuando se habilita algún pago y los orígenes de `CORS_ALLOWED_ORIGINS`; solo abre el puerto después de conectarse a MongoDB. Para crear sesiones de pago se requieren `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` y MongoDB configurado como replica set, porque la confirmación del pago actualiza el pedido y todos sus productos en una transacción. Si MongoDB está en modo standalone, el checkout responde `503` antes de crear la sesión. Las claves Stripe pueden omitirse por completo si no vas a usar pagos. El rate limiting se configura con `RATE_LIMIT_WINDOW_MS` (900000), `AUTH_RATE_LIMIT_MAX` (20) y `CHECKOUT_RATE_LIMIT_MAX` (30); CORS usa `CORS_ALLOWED_ORIGINS` y `CORS_ALLOW_NETLIFY_PREVIEWS`. El endpoint `GET http://localhost:5000/health/ready` devuelve `200` cuando MongoDB está conectada y `503` si no está lista.
 
 ### Frontend
 
@@ -158,14 +158,14 @@ Vite muestra en la terminal la dirección local de la aplicación (normalmente `
 
 No hay un script npm en la raíz que inicie ambos procesos a la vez. Docker Compose sí ofrece un arranque integrado con un solo comando.
 
-Las pruebas del backend simulan los modelos de MongoDB para no tocar la base local ni datos de otros entornos. Incluyen los casos `401`, `403`, registro, login y CRUD.
+Las pruebas del backend simulan los modelos de MongoDB para no tocar la base local ni datos de otros entornos. Incluyen autenticación, `401`/`403`, CRUD, catálogo, rate limiting, admin, readiness y Stripe. El frontend usa Vitest y Testing Library para contextos y flujos críticos.
 
 ## Scripts disponibles
 
 | Directorio | Comando | Descripción |
 |---|---|---|
-| `backend/` | `npm run dev` | Inicia el servidor con Nodemon para desarrollo. |
-| `backend/` | `npm start` | Inicia el servidor con Node.js. |
+| `backend/` | `npm run dev` | Inicia el servidor con `tsx watch` para desarrollo. |
+| `backend/` | `npm start` | Inicia el servidor con `tsx`. |
 | `backend/` | `npm run lint` | Analiza el código backend con ESLint. |
 | `backend/` | `npm test` | Ejecuta pruebas API aisladas con el runner nativo de Node.js; no requiere una base de datos. |
 | `backend/` | `npm run typecheck` | Verifica estrictamente los módulos backend migrados a TypeScript. |
@@ -176,6 +176,7 @@ Las pruebas del backend simulan los modelos de MongoDB para no tocar la base loc
 | `frontend/` | `npm run lint` | Analiza el código del frontend y las reglas de React Hooks con ESLint. |
 | `frontend/` | `npm run build` | Genera el build de producción del frontend. |
 | `frontend/` | `npm run typecheck` | Verifica estrictamente los módulos frontend migrados a TypeScript. |
+| `frontend/` | `npm test` | Ejecuta la suite de Vitest y Testing Library. |
 | `frontend/` | `npm run preview` | Previsualiza localmente el build generado. |
 
 ### Dashboard administrativo
@@ -192,7 +193,7 @@ El dashboard está disponible en `/admin` y requiere una cuenta autenticada con 
 
 No se generan ventas, clientes ni pedidos ficticios. El dashboard muestra estados vacíos hasta que existan datos reales en MongoDB o la sincronización encuentre órdenes reales de Stripe.
 
-Las rutas administrativas se protegen en el frontend y, especialmente, en el backend con `isAuth` e `isAdmin`. Variables sensibles como `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `JWT_SECRET` y `MONGO_URI` deben configurarse fuera del repositorio.
+Las rutas administrativas se protegen en el frontend (la UI de gestión de productos solo aparece para `role === 'admin'`) y, especialmente, en el backend con `isAuth` e `isAdmin`; `isAdmin` verifica el rol contra MongoDB en cada solicitud. El registro, login y checkout tienen rate limiting. Variables sensibles como `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `JWT_SECRET` y `MONGO_URI` deben configurarse fuera del repositorio.
 
 ### Componentes visuales con Tailwind y shadcn/ui
 
@@ -203,19 +204,19 @@ El frontend usa Tailwind CSS 3 junto con componentes locales inspirados en shadc
 - `Input`: campo textual consistente con estados de foco y deshabilitado.
 - `Label`: etiqueta accesible asociable a controles mediante `htmlFor`.
 
-`frontend/components.json` conserva la configuración local del ecosistema shadcn. El alias `@/` apunta a `frontend/src` en Vite y TypeScript.
+Los componentes son locales y no dependen de la CLI ni de variables CSS de shadcn; no se mantiene `components.json`. El alias `@/` apunta a `frontend/src` en Vite y TypeScript.
 
 Login y registro son los componentes piloto migrados. Los formularios mantienen labels asociados, `aria-busy`, mensajes de error y estados de carga existentes.
 
 ### Identidad visual y storefront premium
 
-Toda la web comparte la paleta marfil, grafito y ámbar definida en `frontend/tailwind.config.js` y `frontend/src/index.css`. Los alias anteriores `brand`, `ink`, `slate` y `gray` se mapean a esa paleta para unificar catálogo, fichas, formularios, checkout, estados, footer y panel admin sin cambiar su lógica. La interfaz usa DM Sans y los títulos `h1`/`h2` usan Fraunces, cargados en `frontend/index.html` con fallback del sistema.
+Toda la web comparte la paleta marfil, grafito y ámbar definida en `frontend/tailwind.config.js` y `frontend/src/index.css` mediante los tokens canónicos `canvas`, `sand`, `graphite` y `accent`; no existen alias de paleta duplicados. Las utilidades `ui-*` cubren botones, títulos, textos, tarjetas y alertas compartidas entre catálogo, fichas, formularios, checkout, estados, footer y panel admin. La interfaz usa DM Sans y los títulos `h1`/`h2` usan Fraunces, cargados en `frontend/index.html` con fallback del sistema.
 
 El encabezado es sticky e incluye barra promocional, navegación con anclas a `#colecciones` y `#beneficios`, acceso al carrito y menú móvil accesible.
 
-`frontend/src/pages/Home.jsx` compone `HeroCarousel`, `TrustStrip`, `CategoryGrid`, `FeaturedProducts`, `PromoBanner` y `AccountCta`. El carrusel se implementa con React y CSS, sin dependencias nuevas, y admite flechas, dots, swipe, teclado, autoplay y pausa por hover/foco. Los productos destacados consultan `/api/products`; la página muestra estados de carga, error, vacío y reintento.
+`frontend/src/pages/Home.jsx` compone `HeroCarousel`, `TrustStrip`, `CategoryGrid`, `FeaturedProducts`, `PromoBanner` y `AccountCta`. El carrusel se implementa con React y CSS, sin dependencias nuevas, y admite flechas, dots, swipe, teclado ARIA con roving `tabIndex`, autoplay y botón explícito Pausar/Reanudar. Los productos destacados consultan `/api/products`; la página muestra estados de carga, error, vacío y reintento.
 
-Las colecciones usan los SVG existentes en `frontend/public/images/`. Las CTAs de exploración llevan a `/products` sin filtros por query. `Products.jsx` conserva su catálogo y sus filtros actuales. El panel `/admin` comparte la misma identidad en sidebar, botones y gráfico, manteniendo tablas, filtros, exportación y sincronización intactos.
+Las colecciones usan los SVG versionados en `frontend/public/images/` y sus CTAs navegan a `/products?category=...`. `Products.jsx` sincroniza búsqueda, categoría y paginación con la URL. El panel `/admin` comparte la identidad visual y mantiene tablas accesibles, filtros, exportación y sincronización.
 
 v0 puede usarse externamente para generar propuestas de React/Tailwind, pero su salida debe revisarse y adaptarse manualmente antes de incorporarla. No se debe copiar código que introduzca Tailwind u otra biblioteca incompatible o que genere claves secretas. Los cambios generados deben pasar lint, typecheck y build.
 
@@ -227,7 +228,7 @@ Primero registra la cuenta que administrarás. Luego, desde `backend/`, ejecuta 
 npm run admin:grant -- admin@example.com --confirm-email=admin@example.com
 ```
 
-El comando requiere `MONGO_URI` en `backend/.env`, actualiza una cuenta existente y no expone una ruta pública para otorgar privilegios. Después, cierra la sesión e inicia sesión de nuevo para recibir un JWT con el rol actualizado. Un cambio de `role` enviado durante el registro se ignora.
+El comando requiere `MONGO_URI` en `backend/.env`, actualiza una cuenta existente y no expone una ruta pública para otorgar privilegios. Como `isAdmin` consulta el rol actual en MongoDB en cada solicitud, el cambio se aplica en la siguiente petición protegida sin esperar a que expire el token. Un cambio de `role` enviado durante el registro se ignora.
 
 Con Docker, ambos comandos se ejecutan dentro del contenedor:
 
@@ -256,24 +257,32 @@ Las rutas del backend están montadas bajo el prefijo `/api`:
 | `POST` | `/api/auth/signup` | Registrar una cuenta. |
 | `POST` | `/api/auth/login` | Iniciar sesión y obtener JWT. |
 | `GET` | `/api/auth/me` | Obtener los datos públicos de la cuenta autenticada; requiere Bearer token. |
-| `GET` | `/api/products` | Consultar productos. |
+| `GET` | `/api/products` | Consultar productos con `q`, `category`, `page` y `limit` (máximo 50); devuelve `{ products, pagination }`. |
 | `GET` | `/api/products/:id` | Consultar un producto. |
 | `POST` | `/api/products` | Crear un producto; requiere token de administrador. |
 | `PUT` | `/api/products/:id` | Actualizar un producto; requiere token de administrador. |
 | `DELETE` | `/api/products/:id` | Eliminar un producto; requiere token de administrador. |
-| `POST` | `/api/payments/create-checkout-session` | Crear una sesión de Stripe Checkout. |
-| `GET` | `/api/payments/orders/:orderId/status` | Consultar el estado persistido y el estado de inventario de un pedido. |
+| `POST` | `/api/payments/create-checkout-session` | Crear una sesión de Stripe Checkout; asocia el pedido si hay token válido y aplica rate limit. |
+| `GET` | `/api/payments/orders/:orderId/status` | Consultar estado e inventario del pedido; los pedidos con `userId` solo son visibles para su dueño. |
 | `POST` | `/api/payments/webhook` | Recibir eventos Stripe; requiere firma válida y configuración del secreto webhook. |
+| `GET` | `/health/ready` | Comprobar preparación del backend y conexión a MongoDB (`200`/`503`). |
+| `GET` | `/api/admin/dashboard/summary` | Resumen y KPIs administrativos; requiere `isAuth` + `isAdmin`. |
+| `GET` | `/api/admin/orders` | Listar órdenes con filtros y paginación; requiere administrador. |
+| `GET` | `/api/admin/customers/stats` | Estadísticas de clientes; requiere administrador. |
+| `GET` | `/api/admin/products/performance` | Rendimiento de productos/categorías; requiere administrador. |
+| `GET` | `/api/admin/payments` | Listar pagos y reembolsos; requiere administrador. |
+| `GET` | `/api/admin/reports/orders.csv` y `/reports/export` | Exportar órdenes filtradas a CSV; requiere administrador. |
+| `POST` | `/api/admin/payments/sync-historical` | Sincronizar historial de Stripe; requiere administrador. |
 
-Una respuesta de checkout incluye `sessionId` y `orderId`. El pedido se guarda inicialmente como `pending`, con una copia de los productos, cantidades, precios y total del catálogo; Stripe recibe el `orderId` en `metadata` para que el webhook pueda asociarlo. Actualmente el checkout admite invitados. Existe una consulta puntual del estado por `orderId`, pero no hay historial de pedidos.
+Una respuesta de checkout incluye `sessionId` y `orderId`. El pedido se guarda inicialmente como `pending`, con una copia de los productos, cantidades, precios y total del catálogo; Stripe recibe el `orderId` en `metadata` para que el webhook pueda asociarlo. El checkout admite invitados y asocia `userId` cuando hay sesión. La consulta puntual del estado exige ser dueño del pedido si tiene `userId`; no hay historial de pedidos para clientes.
 
 El endpoint `POST /api/payments/webhook` recibe eventos Stripe con cuerpo raw, valida `stripe-signature` usando `STRIPE_WEBHOOK_SECRET` y registra el ID del evento para que los reintentos no repitan la transición. En desarrollo manual, configura el reenvío de Stripe CLI hacia `http://localhost:5000/api/payments/webhook` y copia el secreto `whsec_...` que entrega en `STRIPE_WEBHOOK_SECRET`. Con Docker Compose, el servicio `stripe-cli` genera ese secreto y lo comparte automáticamente con el backend.
 
 El checkout recibe un cuerpo con IDs de producto y cantidades, por ejemplo: `{"items":[{"productId":"<ObjectId>","quantity":2}]}`. El servidor consulta nombre, precio y stock en MongoDB; no se deben enviar precio ni nombre como fuente de cobro.
 
-Las rutas de registro, login, escritura de productos y checkout validan los datos con Zod. Los errores de entrada responden `400`; los IDs de producto deben ser ObjectIds de 24 caracteres hexadecimales. Los formularios de producto aceptan nombre, descripción, precio entero positivo en CLP, URL de imagen como texto y stock entero no negativo. Al editar, solo se permiten esos campos. El checkout recibe de 1 a 100 artículos con `productId` y `quantity`, y limita la cantidad a 100 por producto.
+Las rutas de registro, login, escritura de productos, catálogo, administración, parámetros y checkout validan los datos con Zod. Los errores de entrada responden `400`; los IDs deben ser ObjectIds de 24 caracteres hexadecimales. Los formularios de producto aceptan nombre, descripción, categoría opcional, precio entero positivo en CLP, URL de imagen como texto y stock entero no negativo. Al editar, solo se permiten esos campos. El checkout recibe de 1 a 100 artículos con `productId` y `quantity`, y limita la cantidad a 100 por producto. El catálogo público acepta `q`, `category`, `page` y `limit` (1-50).
 
-Los errores de API usan un JSON con `message` y, para validaciones, una lista `errors` opcional. La API responde `401` sin autenticación, `403` sin permisos, `404` si la ruta o el producto no existe y `409` ante datos duplicados. Los errores internos muestran un mensaje genérico en producción.
+Los errores de API usan un JSON con `message` y, para validaciones, una lista `errors` opcional. La API responde `400` ante validación fallida, `401` sin autenticación, `403` sin permisos u origen CORS no permitido, `404` si la ruta, producto o pedido no existe, `409` ante datos duplicados y `429` al superar el rate limit. Los errores internos muestran un mensaje genérico en producción.
 
 El checkout consulta nombre, precio y stock actuales en MongoDB. No recibe precios ni nombres del navegador y no crea la sesión si falta el producto o no hay unidades suficientes. El stock se descuenta de forma atómica al procesar el webhook de pago. Si dos pagos concurrentes compiten por las últimas unidades, Stripe podría cobrar ambos, pero solo uno descontará stock; el otro pedido queda marcado con conflicto de inventario y requiere revisión/devolución. El inventario nunca queda negativo.
 
@@ -290,7 +299,7 @@ Mantén dos conjuntos separados de configuración y secretos:
 | Staging | Netlify Deploy Preview o branch dedicada | Servicio separada en Railway/otro proveedor | Base o cluster separado de staging | Variables distintas en ese entorno |
 | Producción | `https://e-full-stack.netlify.app` | Servicio de producción con dominio público HTTPS | Base o cluster separado de producción | Variables protegidas fuera del repositorio |
 
-El backend acepta orígenes adicionales mediante `CORS_ALLOWED_ORIGINS`, separados por comas. Para los previews de Netlify del sitio `e-full-stack`, activa `CORS_ALLOW_NETLIFY_PREVIEWS=true`. Ejemplo:
+El backend acepta orígenes adicionales mediante `CORS_ALLOWED_ORIGINS`, separados por comas; los orígenes no permitidos reciben `403`. Para los previews de Netlify del sitio `e-full-stack`, activa `CORS_ALLOW_NETLIFY_PREVIEWS=true`. Ejemplo:
 
 ```dotenv
 CORS_ALLOWED_ORIGINS=https://staging.e-full-stack.example,https://e-full-stack.netlify.app

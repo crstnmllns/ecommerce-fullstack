@@ -12,17 +12,26 @@ export default function Success() {
   const [view, setView] = useState({ state: 'loading' });
 
   useEffect(() => {
-    const orderId = new URLSearchParams(location.search).get('orderId')
-      || sessionStorage.getItem(PENDING_ORDER_KEY);
+    const urlOrderId = new URLSearchParams(location.search).get('orderId');
+    const pendingOrderId = sessionStorage.getItem(PENDING_ORDER_KEY);
 
-    if (!orderId) {
+    if (!pendingOrderId) {
       setView({
         state: 'error',
-        message: 'No se encontró el pedido asociado a esta devolución.'
+        message: 'No se encontró un pedido asociado a esta sesión.'
       });
-      return;
+      return undefined;
     }
 
+    if (urlOrderId && urlOrderId !== pendingOrderId) {
+      setView({
+        state: 'error',
+        message: 'El pedido indicado no corresponde a esta sesión.'
+      });
+      return undefined;
+    }
+
+    const orderId = encodeURIComponent(pendingOrderId);
     let cancelled = false;
     let timeoutId;
     let attempts = 0;
@@ -40,25 +49,29 @@ export default function Success() {
         }
 
         if (data.status === 'failed' || data.status === 'expired') {
+          sessionStorage.removeItem(PENDING_ORDER_KEY);
           setView({ state: 'failed' });
           return;
         }
 
         if (data.status === 'pending') {
-          setView({ state: 'pending' });
           attempts += 1;
-          if (attempts < 30) {
+          const exhausted = attempts >= 30;
+          setView({ state: 'pending', exhausted });
+          if (!exhausted) {
             timeoutId = setTimeout(checkStatus, 2000);
           }
           return;
         }
 
+        sessionStorage.removeItem(PENDING_ORDER_KEY);
         setView({
           state: 'error',
           message: 'El estado del pedido no se pudo interpretar.'
         });
-      } catch {
+      } catch (error) {
         if (!cancelled) {
+          if (error.response?.status === 404) sessionStorage.removeItem(PENDING_ORDER_KEY);
           setView({
             state: 'error',
             message: 'No se pudo consultar el estado del pedido.'
@@ -90,7 +103,9 @@ export default function Success() {
       <StatusState
         eyebrow="Pago"
         title="Pago pendiente"
-        description="Stripe todavía está confirmando el pago. Esta página seguirá comprobando el estado."
+        description={view.exhausted
+          ? 'Stripe todavía no confirma el pago tras 60 segundos de comprobación. Si ya pagaste, vuelve a cargar esta página en unos minutos.'
+          : 'Stripe todavía está confirmando el pago. Esta página comprobará el estado durante un máximo de 60 segundos.'}
         tone="warning"
         actionLabel="Volver al carrito"
         actionTo="/checkout"

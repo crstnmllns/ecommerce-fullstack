@@ -9,11 +9,14 @@ process.env.STRIPE_SECRET_KEY = 'sk_test_api_tests_key';
 process.env.STRIPE_WEBHOOK_SECRET = 'whsec_api_tests_secret';
 process.env.CORS_ALLOWED_ORIGINS = 'https://staging.e-full-stack.example';
 process.env.CORS_ALLOW_NETLIFY_PREVIEWS = 'true';
+process.env.AUTH_RATE_LIMIT_MAX = '1000';
+process.env.CHECKOUT_RATE_LIMIT_MAX = '1000';
 
 const [
-  { app }, { default: User }, { default: Product }, { default: Order },
+  { app, createReadinessHandler }, { default: User }, { default: Product }, { default: Order },
   { default: StripeEvent }, { createCheckoutSession }, { processStripeWebhook },
-  { syncHistoricalStripeData }
+  { syncHistoricalStripeData }, { resolveAdminDateRange, getAdminSummary, getAdminOrders },
+  { createRateLimiter }, { config }
 ] = await Promise.all([
   import('../src/server.js'),
   import('../src/models/User.js'),
@@ -22,7 +25,10 @@ const [
   import('../src/models/StripeEvent.js'),
   import('../src/services/checkoutService.js'),
   import('../src/services/stripeWebhookService.js'),
-  import('../src/services/stripeSyncService.js')
+  import('../src/services/stripeSyncService.js'),
+  import('../src/services/adminService.js'),
+  import('../src/middleware/rateLimit.js'),
+  import('../src/config/config.ts')
 ]);
 
 let server;
@@ -90,6 +96,75 @@ const adminToken = () => jwt.sign(
   { id: '507f1f77bcf86cd799439012', role: 'admin' },
   process.env.JWT_SECRET
 );
+
+test('/health/ready reports database readiness', async () => {
+  const disconnected = await send('/health/ready');
+  assert.equal(disconnected.status, 503);
+  assert.deepEqual(await disconnected.json(), { status: 'not_ready', database: 'disconnected' });
+
+  const makeResponse = () => ({
+    statusCode: null,
+    body: null,
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(body) {
+      this.body = body;
+      return this;
+    }
+  });
+  const ready = makeResponse();
+  createReadinessHandler(() => true)({}, ready);
+  assert.equal(ready.statusCode, 200);
+  assert.deepEqual(ready.body, { status: 'ready', database: 'connected' });
+
+  const notReady = makeResponse();
+  createReadinessHandler(() => false)({}, notReady);
+  assert.equal(notReady.statusCode, 503);
+  assert.deepEqual(notReady.body, { status: 'not_ready', database: 'disconnected' });
+});
+
+test('rate limiter blocks requests above max and resets after the window', () => {
+  let clock = 1000;
+  const limiter = createRateLimiter({ windowMs: 60000, max: 2, now: () => clock });
+  const makeResponse = () => ({
+    headers: {},
+    statusCode: 200,
+    body: null,
+    set(name, value) {
+      this.headers[name] = value;
+      return this;
+    },
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(body) {
+      this.body = body;
+      return this;
+    }
+  });
+  const call = (ip) => {
+    let nextCalled = false;
+    const res = makeResponse();
+    limiter({ ip }, res, () => { nextCalled = true; });
+    return { res, nextCalled };
+  };
+
+  assert.equal(call('1.1.1.1').nextCalled, true);
+  assert.equal(call('1.1.1.1').nextCalled, true);
+
+  const blocked = call('1.1.1.1');
+  assert.equal(blocked.nextCalled, false);
+  assert.equal(blocked.res.statusCode, 429);
+  assert.equal(blocked.res.headers['Retry-After'], '60');
+  assert.equal(blocked.res.body.message, 'Demasiadas solicitudes. Intenta nuevamente más tarde.');
+  assert.equal(call('2.2.2.2').nextCalled, true);
+
+  clock += 60001;
+  assert.equal(call('1.1.1.1').nextCalled, true);
+});
 
 test('signup creates a user and returns 201', async (context) => {
   context.mock.method(User.prototype, 'save', async function saveUser() {
@@ -181,7 +256,9 @@ test('current-user endpoint rejects a valid token for a deleted account', async 
   assert.deepEqual(await response.json(), { message: 'La sesión ya no es válida.' });
 });
 
-test('admin dashboard routes require authentication and the admin role', async () => {
+test('admin dashboard routes require authentication and the admin role', async (context) => {
+  context.mock.method(User, 'findById', async () => ({ role: 'user' }));
+
   const unauthorized = await send('/api/admin/dashboard/summary');
   assert.equal(unauthorized.status, 401);
 
@@ -189,6 +266,24 @@ test('admin dashboard routes require authentication and the admin role', async (
     headers: { Authorization: `Bearer ${userToken()}` }
   });
   assert.equal(forbidden.status, 403);
+});
+
+test('admin routes use the current database role instead of the JWT claim', async (context) => {
+  let currentRole = 'user';
+  context.mock.method(User, 'findById', async () => ({ role: currentRole }));
+
+  const revokedAdmin = await send('/api/admin/dashboard/summary', {
+    headers: { Authorization: `Bearer ${adminToken()}` }
+  });
+  assert.equal(revokedAdmin.status, 403);
+  assert.deepEqual(await revokedAdmin.json(), { message: 'Acceso denegado.' });
+
+  currentRole = 'admin';
+  const promotedUser = await send('/api/admin/dashboard/summary?page=0', {
+    headers: { Authorization: `Bearer ${userToken()}` }
+  });
+  assert.equal(promotedUser.status, 400);
+  assert.equal((await promotedUser.json()).message, 'La solicitud contiene datos inválidos.');
 });
 
 test('auth rejects invalid signup and login data with 400', async () => {
@@ -219,7 +314,8 @@ test('protected product writes return 401 without a token', async () => {
   }
 });
 
-test('authenticated non-admin users receive 403 for product writes', async () => {
+test('authenticated non-admin users receive 403 for product writes', async (context) => {
+  context.mock.method(User, 'findById', async () => ({ role: 'user' }));
   const headers = { Authorization: `Bearer ${userToken()}` };
   const responses = await Promise.all([
     sendJson('/api/products', { name: 'Test product', price: 100 }, { headers }),
@@ -240,6 +336,7 @@ test('authenticated non-admin users receive 403 for product writes', async () =>
 });
 
 test('authenticated requests can exercise product CRUD without a database', async (context) => {
+  context.mock.method(User, 'findById', async () => ({ role: 'admin' }));
   const productId = '507f1f77bcf86cd799439011';
   const product = { _id: productId, name: 'Test product', price: 100, stock: 3 };
   let updateOptions;
@@ -248,7 +345,14 @@ test('authenticated requests can exercise product CRUD without a database', asyn
     this._id = productId;
     return this;
   });
-  context.mock.method(Product, 'find', async () => [product]);
+  const productQuery = {
+    sort() { return this; },
+    skip() { return this; },
+    limit() { return this; },
+    lean: async () => [product]
+  };
+  context.mock.method(Product, 'find', () => productQuery);
+  context.mock.method(Product, 'countDocuments', async () => 1);
   context.mock.method(Product, 'findById', async () => product);
   context.mock.method(Product, 'findByIdAndUpdate', async (_id, _payload, options) => {
     updateOptions = options;
@@ -267,7 +371,13 @@ test('authenticated requests can exercise product CRUD without a database', asyn
 
   const list = await send('/api/products');
   assert.equal(list.status, 200);
-  assert.equal((await list.json()).length, 1);
+  assert.equal((await list.json()).products.length, 1);
+  assert.deepEqual((await (await send('/api/products?q=test&category=Zapatillas&page=2&limit=5')).json()).pagination, {
+    page: 2,
+    limit: 5,
+    total: 1,
+    pages: 1
+  });
 
   const detail = await send(`/api/products/${productId}`);
   assert.equal(detail.status, 200);
@@ -289,7 +399,42 @@ test('authenticated requests can exercise product CRUD without a database', asyn
   assert.deepEqual(await deleted.json(), { message: 'Producto eliminado' });
 });
 
-test('product validation rejects invalid values and fields outside the allowlist', async () => {
+test('product catalog supports text search, category filtering, and pagination', async (context) => {
+  let receivedFilter;
+  let skipValue;
+  let limitValue;
+  const query = {
+    sort() { return this; },
+    skip(value) { skipValue = value; return this; },
+    limit(value) { limitValue = value; return this; },
+    lean: async () => [{ _id: 'p1', name: 'Zapatilla urbana', category: 'Zapatillas' }]
+  };
+  context.mock.method(Product, 'find', (filter) => {
+    receivedFilter = filter;
+    return query;
+  });
+  context.mock.method(Product, 'countDocuments', async () => 21);
+
+  const response = await send('/api/products?q=zapa&category=Zapatillas&page=2&limit=10');
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.products.length, 1);
+  assert.equal(body.products[0]._id, 'p1');
+  assert.deepEqual(body.pagination, { page: 2, limit: 10, total: 21, pages: 3 });
+  assert.equal(skipValue, 10);
+  assert.equal(limitValue, 10);
+  assert.ok(Array.isArray(receivedFilter.$and));
+  assert.ok(receivedFilter.$and[0].$or[0].name.test('ZAPATILLA'));
+  assert.ok(receivedFilter.$and[1].category.test('zapatillas'));
+
+  const invalidPage = await send('/api/products?page=0');
+  assert.equal(invalidPage.status, 400);
+  const invalidLimit = await send('/api/products?limit=51');
+  assert.equal(invalidLimit.status, 400);
+});
+
+test('product validation rejects invalid values and fields outside the allowlist', async (context) => {
+  context.mock.method(User, 'findById', async () => ({ role: 'admin' }));
   const headers = { Authorization: `Bearer ${adminToken()}` };
   const invalidCreate = await sendJson('/api/products', {
     name: ' ',
@@ -311,7 +456,8 @@ test('product validation rejects invalid values and fields outside the allowlist
   assert.equal(emptyUpdate.status, 400);
 });
 
-test('malformed product IDs return 400 instead of reaching Mongoose', async () => {
+test('malformed product IDs return 400 instead of reaching Mongoose', async (context) => {
+  context.mock.method(User, 'findById', async () => ({ role: 'admin' }));
   const headers = { Authorization: `Bearer ${adminToken()}` };
   const responses = await Promise.all([
     send('/api/products/not-an-object-id'),
@@ -323,6 +469,7 @@ test('malformed product IDs return 400 instead of reaching Mongoose', async () =
 });
 
 test('missing products return a standard 404 for read, update, and delete', async (context) => {
+  context.mock.method(User, 'findById', async () => ({ role: 'admin' }));
   context.mock.method(Product, 'findById', async () => null);
   context.mock.method(Product, 'findByIdAndUpdate', async () => null);
   context.mock.method(Product, 'findByIdAndDelete', async () => null);
@@ -356,7 +503,7 @@ test('duplicate database values return 409 without exposing database details', a
   assert.deepEqual(await response.json(), { message: 'Ya existe un registro con esos datos.' });
 });
 
-test('unknown routes return a standard 404 and production hides internal errors', async () => {
+test('unknown routes return 404 and untrusted CORS origins receive 403', async () => {
   const notFound = await send('/api/unknown');
   assert.equal(notFound.status, 404);
   assert.deepEqual(await notFound.json(), { message: 'Ruta no encontrada.' });
@@ -364,11 +511,11 @@ test('unknown routes return a standard 404 and production hides internal errors'
   const previousEnvironment = process.env.NODE_ENV;
   process.env.NODE_ENV = 'production';
   try {
-    const internalError = await send('/api/products', {
+    const blockedOrigin = await send('/api/products', {
       headers: { Origin: 'https://untrusted.example' }
     });
-    assert.equal(internalError.status, 500);
-    assert.deepEqual(await internalError.json(), { message: 'Error interno del servidor.' });
+    assert.equal(blockedOrigin.status, 403);
+    assert.deepEqual(await blockedOrigin.json(), { message: 'Origen no permitido.' });
   } finally {
     if (previousEnvironment === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = previousEnvironment;
@@ -415,6 +562,31 @@ test('order status endpoint validates IDs and returns persisted status', async (
   const missing = await send(`/api/payments/orders/${orderId}/status`);
   assert.equal(missing.status, 404);
   assert.deepEqual(await missing.json(), { message: 'Pedido no encontrado.' });
+});
+
+test('order status for authenticated orders is restricted to their owner', async (context) => {
+  const orderId = '507f1f77bcf86cd799439011';
+  const ownerId = '507f1f77bcf86cd799439012';
+  context.mock.method(Order, 'findById', async () => ({
+    status: 'paid',
+    inventoryStatus: 'applied',
+    userId: ownerId
+  }));
+
+  const unauthenticated = await send(`/api/payments/orders/${orderId}/status`);
+  assert.equal(unauthenticated.status, 404);
+
+  const otherUser = await send(`/api/payments/orders/${orderId}/status`, {
+    headers: { Authorization: `Bearer ${userToken()}` }
+  });
+  assert.equal(otherUser.status, 404);
+
+  const ownerToken = jwt.sign({ id: ownerId, role: 'user' }, process.env.JWT_SECRET);
+  const owner = await send(`/api/payments/orders/${orderId}/status`, {
+    headers: { Authorization: `Bearer ${ownerToken}` }
+  });
+  assert.equal(owner.status, 200);
+  assert.deepEqual(await owner.json(), { status: 'paid', inventoryStatus: 'applied' });
 });
 
 test('checkout builds Stripe line items from current MongoDB product data', async (context) => {
@@ -479,6 +651,28 @@ test('checkout builds Stripe line items from current MongoDB product data', asyn
   assert.equal(savedOrders[0].totalAmount, 25980);
   assert.equal(savedOrders[0].status, 'pending');
   assert.equal(savedOrders[1].stripeSessionId, 'cs_test_catalog_price');
+});
+
+test('checkout associates authenticated users and keeps guest orders unassigned', async (context) => {
+  const productId = '507f1f77bcf86cd799439011';
+  const userId = '507f1f77bcf86cd799439099';
+  context.mock.method(Product, 'find', async () => [{
+    _id: productId, name: 'Producto', price: 1000, stock: 5
+  }]);
+  const savedUserIds = [];
+  context.mock.method(Order.prototype, 'save', async function saveOrder() {
+    if (!this.stripeSessionId) savedUserIds.push(this.userId ? this.userId.toString() : null);
+    return this;
+  });
+  const stripeClient = {
+    checkout: { sessions: { create: async () => ({ id: 'cs_test_optional_auth' }) } }
+  };
+
+  await createCheckoutSession([{ productId, quantity: 1 }], { stripeClient, userId });
+  await createCheckoutSession([{ productId, quantity: 1 }], { stripeClient });
+  await createCheckoutSession([{ productId, quantity: 1 }], { stripeClient, userId: 'not-an-id' });
+
+  assert.deepEqual(savedUserIds, [userId, null, null]);
 });
 
 test('checkout saves a failed order when Stripe session creation fails', async (context) => {
@@ -958,7 +1152,8 @@ test('insufficient stock in one line rolls back all other decrements and flags t
   assert.equal(order.inventoryStatus, 'conflict');
 });
 
-test('admin queries reject invalid filters with 400', async () => {
+test('admin queries reject invalid filters with 400', async (context) => {
+  context.mock.method(User, 'findById', async () => ({ role: 'admin' }));
   const queries = [
     'from=2026-13-01',
     'from=2026-02-01&to=2026-01-01',
@@ -976,7 +1171,37 @@ test('admin queries reject invalid filters with 400', async () => {
   }
 });
 
+test('admin period resolves a UTC date range when explicit dates are absent', () => {
+  const now = new Date('2026-12-10T12:00:00.000Z');
+  assert.deepEqual(resolveAdminDateRange({ period: 'day', now }), {
+    from: '2026-12-10',
+    to: '2026-12-10'
+  });
+  assert.deepEqual(resolveAdminDateRange({ period: 'week', now }), {
+    from: '2026-12-07',
+    to: '2026-12-10'
+  });
+  assert.deepEqual(resolveAdminDateRange({ period: 'month', now }), {
+    from: '2026-12-01',
+    to: '2026-12-10'
+  });
+  assert.deepEqual(resolveAdminDateRange({ period: 'year', now }), {
+    from: '2026-01-01',
+    to: '2026-12-10'
+  });
+  assert.deepEqual(resolveAdminDateRange({
+    from: '2026-01-02',
+    to: '2026-01-03',
+    period: 'month',
+    now
+  }), {
+    from: '2026-01-02',
+    to: '2026-01-03'
+  });
+});
+
 test('admin export endpoint streams the full CSV with export metadata', async (context) => {
+  context.mock.method(User, 'findById', async () => ({ role: 'admin' }));
   const order = {
     _id: 'o1',
     createdAt: new Date('2026-01-02T00:00:00.000Z'),
@@ -1004,11 +1229,16 @@ test('admin export endpoint streams the full CSV with export metadata', async (c
   context.mock.method(Order, 'countDocuments', async () => 1);
 
   const response = await send('/api/admin/reports/export?from=2026-01-01', {
-    headers: { Authorization: `Bearer ${adminToken()}` }
+    headers: {
+      Authorization: `Bearer ${adminToken()}`,
+      Origin: 'https://staging.e-full-stack.example'
+    }
   });
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('x-export-total'), '1');
   assert.equal(response.headers.get('x-export-truncated'), 'false');
+  assert.match(response.headers.get('access-control-expose-headers') || '', /X-Export-Total/i);
+  assert.match(response.headers.get('access-control-expose-headers') || '', /X-Export-Truncated/i);
   assert.equal(response.headers.get('content-disposition'), 'attachment; filename="orders.csv"');
   assert.ok(findFilter.createdAt);
   const bytes = new Uint8Array(await response.arrayBuffer());
@@ -1016,6 +1246,190 @@ test('admin export endpoint streams the full CSV with export metadata', async (c
   const body = new TextDecoder().decode(bytes);
   assert.match(body, /"o1","2026-01-02T00:00:00\.000Z","u1","paid"/);
   assert.match(body, /"100","CLP","0","100"/);
+});
+
+test('admin summary and orders services shape aggregates and pagination', async (context) => {
+  const aggregateResults = [
+    [{ grossRevenue: 1000, refundedAmount: 100, netRevenue: 900, orders: 2, averageTicket: 500 }],
+    [{ pending: 1, failed: 0, expired: 0, refunded: 0 }],
+    [{ _id: 'u1', orders: 2 }, { _id: 'u2', orders: 1 }],
+    [{ _id: '2026-01-02', revenue: 900, orders: 2 }],
+    [{ _id: 'p1', name: 'Producto', category: 'Categoría', quantity: 2, revenue: 900 }],
+    [{ _id: 'Categoría', quantity: 2, revenue: 900 }]
+  ];
+  const pipelines = [];
+  context.mock.method(Order, 'aggregate', async (pipeline) => {
+    pipelines.push(pipeline);
+    return aggregateResults.shift() ?? [];
+  });
+  context.mock.method(User, 'find', () => ({
+    lean: async () => [
+      { _id: 'u1', createdAt: new Date('2026-01-15T00:00:00.000Z') },
+      { _id: 'u2', createdAt: new Date('2025-12-15T00:00:00.000Z') }
+    ]
+  }));
+
+  const summary = await getAdminSummary({
+    from: '2026-01-01',
+    to: '2026-01-31',
+    period: 'month'
+  });
+
+  assert.equal(pipelines.length, 6);
+  assert.equal(summary.from, '2026-01-01');
+  assert.equal(summary.to, '2026-01-31');
+  assert.deepEqual(summary.kpis, {
+    grossRevenue: 1000,
+    netRevenue: 900,
+    refundedAmount: 100,
+    totalOrders: 2,
+    averageTicket: 500,
+    totalCustomers: 2,
+    newCustomers: 1,
+    recurringCustomers: 1
+  });
+  assert.deepEqual(summary.statuses, { pending: 1, failed: 0, expired: 0, refunded: 0 });
+  assert.deepEqual(summary.trend, [{ _id: '2026-01-02', revenue: 900, orders: 2 }]);
+  assert.deepEqual(summary.topProducts, [
+    { _id: 'p1', name: 'Producto', category: 'Categoría', quantity: 2, revenue: 900 }
+  ]);
+  assert.deepEqual(summary.categoryPerformance, [
+    { _id: 'Categoría', quantity: 2, revenue: 900 }
+  ]);
+
+  let filterReceived;
+  let skipValue;
+  let limitValue;
+  const query = {
+    populate() { return this; },
+    sort() { return this; },
+    skip(value) { skipValue = value; return this; },
+    limit(value) { limitValue = value; return this; },
+    lean: async () => [{ _id: 'o1' }]
+  };
+  context.mock.method(Order, 'find', (filter) => {
+    filterReceived = filter;
+    return query;
+  });
+  context.mock.method(Order, 'countDocuments', async () => 25);
+
+  const orders = await getAdminOrders({
+    from: '2026-01-01',
+    to: '2026-01-31',
+    status: 'paid',
+    page: 2,
+    limit: 10
+  });
+
+  assert.deepEqual(orders, {
+    orders: [{ _id: 'o1' }],
+    pagination: { page: 2, limit: 10, total: 25, pages: 3 }
+  });
+  assert.equal(filterReceived.status, 'paid');
+  assert.ok(filterReceived.createdAt.$gte instanceof Date);
+  assert.ok(filterReceived.createdAt.$lte instanceof Date);
+  assert.equal(skipValue, 10);
+  assert.equal(limitValue, 10);
+});
+
+test('historical sync follows session and refund pagination cursors', async () => {
+  const sessionCalls = [];
+  const refundCalls = [];
+  const result = await syncHistoricalStripeData({
+    stripeClient: {
+      checkout: {
+        sessions: {
+          list: async (params) => {
+            sessionCalls.push(params);
+            return sessionCalls.length === 1
+              ? { data: [{ id: 'cs_page_1', payment_status: 'unpaid' }], has_more: true }
+              : { data: [{ id: 'cs_page_2', payment_status: 'unpaid' }], has_more: false };
+          }
+        }
+      },
+      refunds: {
+        list: async (params) => {
+          refundCalls.push(params);
+          return refundCalls.length === 1
+            ? { data: [{ id: 're_page_1', amount: 100 }], has_more: true }
+            : { data: [{ id: 're_page_2', amount: 100 }], has_more: false };
+        }
+      }
+    },
+    orderModel: {
+      findById: async () => null,
+      findOne: async () => null
+    },
+    eventModel: {
+      findOne: async () => null,
+      create: async () => []
+    }
+  });
+
+  assert.equal(result.sessionsReviewed, 2);
+  assert.equal(result.sessionsUnmatched, 2);
+  assert.equal(result.sessionsHasMore, false);
+  assert.equal(result.sessionsCursor, 'cs_page_2');
+  assert.equal(sessionCalls[1].starting_after, 'cs_page_1');
+  assert.equal(result.refundsReviewed, 2);
+  assert.equal(result.refundsHasMore, false);
+  assert.equal(result.refundsCursor, 're_page_2');
+  assert.equal(refundCalls[1].starting_after, 're_page_1');
+  assert.equal(result.hasMore, false);
+});
+
+test('historical sync reports truncated pages when max sessions is reached', async () => {
+  const result = await syncHistoricalStripeData({
+    stripeClient: {
+      checkout: {
+        sessions: {
+          list: async () => ({ data: [{ id: 'cs_capped', payment_status: 'unpaid' }], has_more: true })
+        }
+      },
+      refunds: { list: async () => ({ data: [], has_more: false }) }
+    },
+    orderModel: {
+      findById: async () => null,
+      findOne: async () => null
+    },
+    eventModel: {
+      findOne: async () => null,
+      create: async () => []
+    },
+    maxSessions: 1
+  });
+
+  assert.equal(result.sessionsReviewed, 1);
+  assert.equal(result.sessionsHasMore, true);
+  assert.equal(result.sessionsCursor, 'cs_capped');
+  assert.equal(result.refundsHasMore, false);
+  assert.equal(result.hasMore, true);
+});
+
+test('historical sync reports missing Stripe config and propagates API errors', async () => {
+  const originalKey = config.stripeSecretKey;
+  config.stripeSecretKey = '';
+  try {
+    await assert.rejects(syncHistoricalStripeData(), { status: 503 });
+  } finally {
+    config.stripeSecretKey = originalKey;
+  }
+
+  const failure = new Error('Stripe unavailable');
+  await assert.rejects(
+    syncHistoricalStripeData({
+      stripeClient: {
+        checkout: {
+          sessions: {
+            list: async () => { throw failure; }
+          }
+        }
+      },
+      orderModel: {},
+      eventModel: {}
+    }),
+    (error) => error === failure
+  );
 });
 
 test('historical sync does not mark paid when currency or amount differs', async () => {

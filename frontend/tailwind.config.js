@@ -1,17 +1,3 @@
-const warmNeutrals = {
-  50: '#fbf8f2',
-  100: '#f4ecdf',
-  200: '#e8d9c3',
-  300: '#d8c1a1',
-  400: '#a99a86',
-  500: '#7d746a',
-  600: '#5f5b56',
-  700: '#45423e',
-  800: '#2e2c2a',
-  900: '#171717',
-  950: '#0d0d0d'
-};
-
 const amber = {
   50: '#fff8ef',
   100: '#ffedd5',
@@ -19,7 +5,7 @@ const amber = {
   300: '#f0b071',
   400: '#d98a43',
   500: '#c87832',
-  600: '#b4651e',
+  600: '#a05a1a',
   700: '#8f4e16',
   800: '#703d11',
   900: '#4f2b0c',
@@ -31,7 +17,7 @@ const graphite = {
   100: '#f4ecdf',
   200: '#e8d9c3',
   300: '#d8c1a1',
-  400: '#8f8880',
+  400: '#766f68',
   500: '#5f5b56',
   600: '#45423e',
   700: '#2e2c2a',
@@ -45,12 +31,8 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        brand: amber,
         accent: amber,
-        ink: graphite,
         graphite,
-        slate: warmNeutrals,
-        gray: warmNeutrals,
         canvas: '#f7f4ed',
         sand: {
           50: '#fbf8f2',

@@ -1,7 +1,6 @@
 import { useContext, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CartContext } from '../context/CartContext';
-import { loadStripe } from '@stripe/stripe-js';
+import { CartContext, getCartItemLimit } from '../context/CartContext';
 import api from '../services/api';
 import { getApiErrorMessage } from '../utils/getApiErrorMessage';
 import type { CheckoutRequest, CheckoutResponse } from '../types/api';
@@ -13,21 +12,35 @@ interface CartItem {
   name: string;
   price: number;
   qty: number;
+  stock?: number;
 }
 
 interface CartContextValue {
   items: CartItem[];
   total: number;
+  updateQuantity: (id: string, quantity: number) => void;
   removeFromCart: (id: string) => void;
 }
 
-const publishableKey = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY;
-const stripePromise = publishableKey
-  ? loadStripe(publishableKey)
-  : Promise.resolve(null);
+let stripePromise: Promise<import('@stripe/stripe-js').Stripe | null> | null = null;
+
+const getStripe = () => {
+  if (!stripePromise) {
+    const publishableKey = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY;
+    stripePromise = publishableKey
+      ? import('@stripe/stripe-js')
+          .then(({ loadStripe }) => loadStripe(publishableKey))
+          .catch((error) => {
+            stripePromise = null;
+            throw error;
+          })
+      : Promise.resolve(null);
+  }
+  return stripePromise;
+};
 
 export default function Checkout() {
-  const { items, total, removeFromCart } = useContext(CartContext) as CartContextValue;
+  const { items, total, updateQuantity, removeFromCart } = useContext(CartContext) as CartContextValue;
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState('');
 
@@ -37,7 +50,7 @@ export default function Checkout() {
     let orderIdStored = false;
 
     try {
-      const stripe = await stripePromise;
+      const stripe = await getStripe();
       if (!stripe) throw new Error('Stripe no está disponible.');
 
       const request: CheckoutRequest = {
@@ -79,7 +92,7 @@ export default function Checkout() {
 
       {items.length === 0 ? (
         <Card className="mx-auto max-w-xl rounded-[1.75rem] border-sand-200 p-10 text-center shadow-store">
-          <p role="status" className="ui-store-muted">Tu carrito está vacío.</p>
+          <p role="status" className="ui-muted-text">Tu carrito está vacío.</p>
           <Link to="/products" className="ui-button-accent mt-6">Ir al catálogo</Link>
         </Card>
       ) : (
@@ -88,10 +101,37 @@ export default function Checkout() {
           <CardContent className="divide-y divide-sand-100 p-0">
           <ul>
             {items.map(i => (
-              <li key={i._id} className="flex items-center justify-between gap-4 px-5 py-5 sm:px-6">
-                <div className="min-w-0">
+              <li key={i._id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-5 sm:px-6">
+                <div className="min-w-0 flex-1">
                   <p className="truncate font-display text-lg font-bold text-graphite-900">{i.name}</p>
-                  <p className="mt-1 text-sm text-graphite-500">Cantidad: {i.qty}</p>
+                  <div className="mt-2 flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="min-h-9 w-9 px-0 py-0"
+                      aria-label={`Reducir cantidad de ${i.name}`}
+                      onClick={() => updateQuantity(i._id, i.qty - 1)}
+                      disabled={i.qty <= 1}
+                    >
+                      −
+                    </Button>
+                    <span className="min-w-6 text-center text-sm font-bold text-graphite-900" aria-live="polite">
+                      {i.qty}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="min-h-9 w-9 px-0 py-0"
+                      aria-label={`Aumentar cantidad de ${i.name}`}
+                      onClick={() => updateQuantity(i._id, i.qty + 1)}
+                      disabled={i.qty >= getCartItemLimit(i)}
+                    >
+                      +
+                    </Button>
+                    <span className="ml-2 text-xs text-graphite-500">
+                      Máx. {getCartItemLimit(i)} disponibles
+                    </span>
+                  </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-4">
                   <span className="font-bold text-graphite-900">${(i.price * i.qty).toLocaleString()}</span>
@@ -114,6 +154,9 @@ export default function Checkout() {
               <span className="font-semibold text-graphite-700">Total</span>
               <span className="font-display text-2xl font-extrabold text-accent-700">${total.toLocaleString()}</span>
             </div>
+            <p className="mt-3 text-xs leading-5 text-graphite-500">
+              Total referencial. Los precios y el stock se verifican en el servidor al iniciar el pago.
+            </p>
           <Button
             type="button"
             onClick={handleCheckout}

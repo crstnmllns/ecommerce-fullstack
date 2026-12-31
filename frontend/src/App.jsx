@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import Header from './components/Header';
 import Home from './pages/Home';
@@ -6,7 +7,6 @@ import ProductDetail from './pages/ProductDetail';
 import Login from './pages/Login';
 import SignUp from './pages/SignUp';
 import Profile from './pages/Profile';
-import Checkout from './pages/Checkout';
 import Success from './pages/Success';
 import Cancel from './pages/Cancel';
 import NotFound from './pages/NotFound';
@@ -14,13 +14,23 @@ import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import ProductForm from './pages/ProductForm';
 import StoreFooter from './components/StoreFooter';
-import AdminLayout from './layouts/AdminLayout';
-import AdminDashboard from './pages/admin/AdminDashboard';
-import AdminOrders from './pages/admin/AdminOrders';
-import AdminCustomers from './pages/admin/AdminCustomers';
-import AdminProducts from './pages/admin/AdminProducts';
-import AdminPayments from './pages/admin/AdminPayments';
-import AdminReports from './pages/admin/AdminReports';
+
+const Checkout = lazy(() => import('./pages/Checkout'));
+const AdminLayout = lazy(() => import('./layouts/AdminLayout'));
+const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
+const AdminOrders = lazy(() => import('./pages/admin/AdminOrders'));
+const AdminCustomers = lazy(() => import('./pages/admin/AdminCustomers'));
+const AdminProducts = lazy(() => import('./pages/admin/AdminProducts'));
+const AdminPayments = lazy(() => import('./pages/admin/AdminPayments'));
+const AdminReports = lazy(() => import('./pages/admin/AdminReports'));
+
+function RouteFallback() {
+  return (
+    <div role="status" className="ui-container py-16 text-center text-sm text-graphite-500">
+      Cargando...
+    </div>
+  );
+}
 
 function StorefrontRoutes() {
   return (
@@ -34,7 +44,14 @@ function StorefrontRoutes() {
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<SignUp />} />
           <Route path="/profile" element={<Profile />} />
-          <Route path="/checkout" element={<Checkout />} />
+          <Route
+            path="/checkout"
+            element={(
+              <Suspense fallback={<RouteFallback />}>
+                <Checkout />
+              </Suspense>
+            )}
+          />
           <Route path="/products/:id/edit" element={<ProductForm />} />
           <Route path="/products/new" element={<ProductForm />} />
           <Route path="/success" element={<Success />} />
@@ -52,7 +69,14 @@ function App() {
       <AuthProvider>
     <CartProvider>
       <Routes>
-        <Route path="/admin/*" element={<AdminLayout />}>
+        <Route
+          path="/admin/*"
+          element={(
+            <Suspense fallback={<RouteFallback />}>
+              <AdminLayout />
+            </Suspense>
+          )}
+        >
           <Route index element={<AdminDashboard />} />
           <Route path="orders" element={<AdminOrders />} />
           <Route path="customers" element={<AdminCustomers />} />

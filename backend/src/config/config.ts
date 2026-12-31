@@ -26,4 +26,29 @@ export const validateConfig = (environment = process.env) => {
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error('PORT debe ser un número entero entre 1 y 65535.');
   }
+
+  const stripeKeys = ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET'];
+  const paymentsEnabled = stripeKeys.some((key) => Boolean(environment[key]?.trim()));
+  if (paymentsEnabled) {
+    const missingStripe = stripeKeys.filter((key) => !environment[key]?.trim());
+    if (missingStripe.length > 0) {
+      throw new Error(`Los pagos están habilitados pero faltan variables de entorno: ${missingStripe.join(', ')}`);
+    }
+  }
+
+  const corsOrigins = environment.CORS_ALLOWED_ORIGINS?.trim();
+  if (corsOrigins) {
+    const invalidOrigins = corsOrigins.split(',').map((origin) => origin.trim()).filter((origin) => {
+      if (!origin) return true;
+      try {
+        const parsed = new URL(origin);
+        return !['http:', 'https:'].includes(parsed.protocol) || parsed.origin !== origin;
+      } catch {
+        return true;
+      }
+    });
+    if (invalidOrigins.length > 0) {
+      throw new Error(`CORS_ALLOWED_ORIGINS contiene orígenes inválidos: ${invalidOrigins.join(', ')}`);
+    }
+  }
 };

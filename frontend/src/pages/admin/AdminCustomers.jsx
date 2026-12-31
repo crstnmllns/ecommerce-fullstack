@@ -38,8 +38,8 @@ export default function AdminCustomers() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-700">Administración</p>
-        <h1 className="mt-2 text-3xl font-black tracking-tight text-ink-900">Clientes</h1>
+        <p className="text-xs font-bold uppercase tracking-[0.16em] text-accent-700">Administración</p>
+        <h1 className="mt-2 text-3xl font-black tracking-tight text-graphite-900">Clientes</h1>
       </div>
       <AdminFilters filters={filters} onChange={(patch) => setFilters((current) => ({ ...current, ...patch }))} />
       {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}

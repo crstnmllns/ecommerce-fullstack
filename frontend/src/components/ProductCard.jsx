@@ -13,6 +13,8 @@ export default function ProductCard({ product, onAdd, isDeleting, onEdit, onDele
           <img
             src={product.imageURL}
             alt={product.name}
+            loading="lazy"
+            decoding="async"
             className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]"
           />
         ) : (
@@ -31,8 +33,13 @@ export default function ProductCard({ product, onAdd, isDeleting, onEdit, onDele
         <p className="mt-4 text-xl font-black tracking-tight text-graphite-900">
           ${Number(product.price).toLocaleString()}
         </p>
-        <Button type="button" onClick={() => onAdd(product)} className="mt-4 w-full">
-          Añadir al carrito
+        <Button
+          type="button"
+          onClick={() => onAdd(product)}
+          className="mt-4 w-full"
+          disabled={Number(product.stock) <= 0}
+        >
+          {Number(product.stock) <= 0 ? 'Sin stock' : 'Añadir al carrito'}
         </Button>
         {canManage && (
           <div className="mt-3 grid grid-cols-2 gap-2">

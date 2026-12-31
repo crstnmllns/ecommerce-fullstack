@@ -12,11 +12,11 @@ export default function AccountCta() {
           <div aria-hidden="true" className="absolute -left-16 -top-16 h-56 w-56 rounded-full bg-accent-300/30 blur-3xl" />
           <div aria-hidden="true" className="absolute -bottom-20 -right-10 h-64 w-64 rounded-full bg-sand-300/40 blur-3xl" />
           <div className="relative mx-auto max-w-2xl">
-            <p className="ui-store-eyebrow">Mi Tienda Club</p>
-            <h2 className="ui-store-heading mt-3">
+            <p className="ui-eyebrow">Mi Tienda Club</p>
+            <h2 className="ui-page-heading mt-3 lg:text-5xl">
               {user ? 'Tu espacio, siempre a mano' : 'Crea tu cuenta y compra más rápido'}
             </h2>
-            <p className="ui-store-muted mx-auto mt-4 max-w-xl">
+            <p className="ui-muted-text mx-auto mt-4 max-w-xl">
               {user
                 ? 'Revisa tus datos y continúa explorando una selección pensada para ti.'
                 : 'Guarda tus datos, accede a tus compras y agiliza cada checkout.'}

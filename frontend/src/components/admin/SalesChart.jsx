@@ -1,8 +1,20 @@
+const periodLabels = {
+  day: 'día',
+  week: 'semana',
+  month: 'mes',
+  year: 'año'
+};
+
 export default function SalesChart({ data = [], period = 'day' }) {
   const width = 720;
   const height = 260;
   const padding = 24;
   const max = Math.max(...data.map((item) => Number(item.revenue) || 0), 1);
+  const periodLabel = periodLabels[period] || period;
+  const chartLabel = `Ventas por ${periodLabel}: ${data.length} ${data.length === 1 ? 'punto' : 'puntos'}, total ${data.reduce((sum, item) => sum + (Number(item.revenue) || 0), 0)}.`;
+  const chartDescription = data
+    .map((item) => `${item._id}: ${Number(item.revenue) || 0}`)
+    .join('; ');
 
   const points = data.map((item, index) => {
     const x = data.length === 1
@@ -16,7 +28,9 @@ export default function SalesChart({ data = [], period = 'day' }) {
 
   return (
     <div className="w-full overflow-x-auto">
-      <svg viewBox={`0 0 ${width} ${height}`} className="min-w-[600px] w-full" role="img" aria-label={`Ventas por ${period}`}>
+      <svg viewBox={`0 0 ${width} ${height}`} className="min-w-[600px] w-full" role="img" aria-label={chartLabel}>
+        <title>{chartLabel}</title>
+        <desc>{chartDescription || 'Sin datos de ventas.'}</desc>
         <defs>
           <linearGradient id="salesArea" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#b4651e" stopOpacity="0.22" />
@@ -60,7 +74,7 @@ export default function SalesChart({ data = [], period = 'day' }) {
         ))}
       </svg>
       {data.length === 0 && (
-        <p className="mt-3 text-center text-sm text-ink-500">Sin ventas reales en el período seleccionado.</p>
+        <p className="mt-3 text-center text-sm text-graphite-500">Sin ventas reales en el período seleccionado.</p>
       )}
     </div>
   );

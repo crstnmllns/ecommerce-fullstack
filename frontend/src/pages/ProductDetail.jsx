@@ -19,6 +19,7 @@ export default function ProductDetail() {
   const [reloadKey, setReloadKey] = useState(0);
   const { addToCart } = useContext(CartContext);
   const { user } = useContext(AuthContext);
+  const isAdmin = user?.role === 'admin';
 
   useEffect(() => {
     let active = true;
@@ -102,6 +103,8 @@ export default function ProductDetail() {
         <img
           src={prod.imageURL}
           alt={prod.name}
+          loading="lazy"
+          decoding="async"
           className="aspect-[4/5] h-full w-full rounded-[1.25rem] object-cover"
         />
       </div>
@@ -117,11 +120,12 @@ export default function ProductDetail() {
           type="button"
           onClick={() => addToCart(prod)}
           className="mt-6 w-full"
+          disabled={Number(prod.stock) <= 0}
         >
-          Añadir al carrito
+          {Number(prod.stock) <= 0 ? 'Sin stock' : 'Añadir al carrito'}
         </Button>
 
-        {user && (
+        {isAdmin && (
           <div className="mt-3 grid grid-cols-2 gap-3">
             <Link
               to={`/products/${prod._id}/edit`}
