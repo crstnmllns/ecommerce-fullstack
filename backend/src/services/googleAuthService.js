@@ -59,6 +59,7 @@ export const googleLoginService = async (
         throw new HttpError(409, 'Este correo ya está vinculado a otra cuenta de Google.');
       }
       user.googleId = profile.sub;
+      user.emailVerified = true;
       if (!user.name && profile.name) user.name = profile.name;
       await user.save();
     }
@@ -69,6 +70,7 @@ export const googleLoginService = async (
       name: profile.name || email.split('@')[0],
       email,
       googleId: profile.sub,
+      emailVerified: true,
       role: 'user'
     });
     await user.save();

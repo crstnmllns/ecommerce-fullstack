@@ -11,4 +11,8 @@ export interface AppConfig {
   cloudinaryApiSecret: string | undefined;
   cloudinaryFolder: string;
   googleClientId: string | undefined;
+  emailProvider: string;
+  emailFrom: string | undefined;
+  emailAppUrl: string;
+  resendApiKey: string | undefined;
 }

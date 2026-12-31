@@ -16,7 +16,11 @@ export const config: AppConfig = {
   cloudinaryApiKey: process.env.CLOUDINARY_API_KEY,
   cloudinaryApiSecret: process.env.CLOUDINARY_API_SECRET,
   cloudinaryFolder: process.env.CLOUDINARY_FOLDER?.trim() || 'ecommerce/products',
-  googleClientId: process.env.GOOGLE_CLIENT_ID?.trim()
+  googleClientId: process.env.GOOGLE_CLIENT_ID?.trim(),
+  emailProvider: (process.env.EMAIL_PROVIDER || (process.env.NODE_ENV === 'production' ? 'none' : 'console')).trim().toLowerCase(),
+  emailFrom: process.env.EMAIL_FROM?.trim(),
+  emailAppUrl: process.env.APP_URL?.trim() || 'http://localhost:5173',
+  resendApiKey: process.env.RESEND_API_KEY?.trim()
 };
 
 export const validateConfig = (environment = process.env) => {
@@ -71,6 +75,28 @@ export const validateConfig = (environment = process.env) => {
     const missingCloudinary = cloudinaryKeys.filter((key) => !environment[key]?.trim());
     if (missingCloudinary.length > 0) {
       throw new Error(`El almacenamiento de imágenes requiere: ${missingCloudinary.join(', ')}.`);
+    }
+  }
+
+  const allowedEmailProviders = ['console', 'resend', 'none'];
+  const emailProvider = (environment.EMAIL_PROVIDER || '').trim().toLowerCase();
+  if (emailProvider && !allowedEmailProviders.includes(emailProvider)) {
+    throw new Error(`EMAIL_PROVIDER debe ser uno de: ${allowedEmailProviders.join(', ')}.`);
+  }
+  if (emailProvider === 'resend') {
+    const missingEmail = ['RESEND_API_KEY', 'EMAIL_FROM'].filter((key) => !environment[key]?.trim());
+    if (missingEmail.length > 0) {
+      throw new Error(`El envío de correos con Resend requiere: ${missingEmail.join(', ')}.`);
+    }
+  }
+
+  const appUrl = environment.APP_URL?.trim();
+  if (appUrl) {
+    try {
+      const parsed = new URL(appUrl);
+      if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('protocol');
+    } catch {
+      throw new Error('APP_URL debe ser una URL http(s) válida.');
     }
   }
 };
