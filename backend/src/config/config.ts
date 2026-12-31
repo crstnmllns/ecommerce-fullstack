@@ -10,7 +10,12 @@ export const config: AppConfig = {
   jwtSecret: process.env.JWT_SECRET,
   stripeSecretKey: process.env.STRIPE_SECRET_KEY,
   stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
-  corsAllowedOrigins: process.env.CORS_ALLOWED_ORIGINS
+  corsAllowedOrigins: process.env.CORS_ALLOWED_ORIGINS,
+  storageProvider: (process.env.STORAGE_PROVIDER || 'cloudinary').trim().toLowerCase(),
+  cloudinaryCloudName: process.env.CLOUDINARY_CLOUD_NAME,
+  cloudinaryApiKey: process.env.CLOUDINARY_API_KEY,
+  cloudinaryApiSecret: process.env.CLOUDINARY_API_SECRET,
+  cloudinaryFolder: process.env.CLOUDINARY_FOLDER?.trim() || 'ecommerce/products'
 };
 
 export const validateConfig = (environment = process.env) => {
@@ -49,6 +54,22 @@ export const validateConfig = (environment = process.env) => {
     });
     if (invalidOrigins.length > 0) {
       throw new Error(`CORS_ALLOWED_ORIGINS contiene orígenes inválidos: ${invalidOrigins.join(', ')}`);
+    }
+  }
+
+  const allowedStorageProviders = ['cloudinary', 's3', 'memory'];
+  const storageProvider = environment.STORAGE_PROVIDER?.trim().toLowerCase();
+  if (storageProvider && !allowedStorageProviders.includes(storageProvider)) {
+    throw new Error(`STORAGE_PROVIDER debe ser uno de: ${allowedStorageProviders.join(', ')}.`);
+  }
+
+  const cloudinaryKeys = ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET'];
+  const hasCloudinaryValues = cloudinaryKeys.some((key) => Boolean(environment[key]?.trim()));
+  const cloudinaryRequested = storageProvider === 'cloudinary' || hasCloudinaryValues;
+  if (cloudinaryRequested) {
+    const missingCloudinary = cloudinaryKeys.filter((key) => !environment[key]?.trim());
+    if (missingCloudinary.length > 0) {
+      throw new Error(`El almacenamiento de imágenes requiere: ${missingCloudinary.join(', ')}.`);
     }
   }
 };

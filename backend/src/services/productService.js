@@ -1,13 +1,35 @@
 import Product from '../models/Product.js';
 import { HttpError } from '../errors/HttpError.js';
+import { getStorageService } from './storage/storageService.js';
 
 const requireProduct = (product) => {
   if (!product) throw new HttpError(404, 'Producto no encontrado.');
   return product;
 };
 
+const normalizeProductPayload = (data) => {
+  if (!Array.isArray(data.images)) return data;
+  const images = [...data.images].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  return {
+    ...data,
+    images,
+    imageURL: data.imageURL || images[0]?.url || ''
+  };
+};
+
+const cleanupImages = async (images = []) => {
+  for (const image of images) {
+    if (!image?.key) continue;
+    try {
+      await getStorageService().delete({ provider: image.provider, key: image.key });
+    } catch {
+      // La eliminación del producto no debe fallar por un asset ya inexistente.
+    }
+  }
+};
+
 export const create = async (data) => {
-  const prod = new Product(data);
+  const prod = new Product(normalizeProductPayload(data));
   return await prod.save();
 };
 
@@ -59,9 +81,24 @@ export const getById = async (id) => {
 };
 
 export const update = async (id, data) => {
-  return requireProduct(await Product.findByIdAndUpdate(id, data, { new: true, runValidators: true }));
+  const existing = requireProduct(await Product.findById(id));
+  const updated = requireProduct(await Product.findByIdAndUpdate(
+    id,
+    normalizeProductPayload(data),
+    { new: true, runValidators: true }
+  ));
+
+  if (Array.isArray(existing.images)) {
+    const retainedKeys = new Set((updated.images || []).map((image) => image.key));
+    const removed = existing.images.filter((image) => image.key && !retainedKeys.has(image.key));
+    if (removed.length > 0) await cleanupImages(removed);
+  }
+
+  return updated;
 };
 
 export const remove = async (id) => {
-  return requireProduct(await Product.findByIdAndDelete(id));
+  const removed = requireProduct(await Product.findByIdAndDelete(id));
+  if (Array.isArray(removed.images)) await cleanupImages(removed.images);
+  return removed;
 };
