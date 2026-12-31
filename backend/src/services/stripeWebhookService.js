@@ -42,6 +42,28 @@ const FINANCIAL_EVENT_TYPES = new Set([
 
 const isDuplicateKeyError = (error) => error?.code === 11000;
 
+const recordWebhookFailure = async ({ eventModel, event, orderId, error }) => {
+  if (!event?.id) return;
+  try {
+    await eventModel.updateOne(
+      { eventId: event.id },
+      {
+        $set: {
+          eventType: event.type,
+          orderId: orderId ?? null,
+          status: 'processing',
+          source: 'webhook',
+          lastError: String(error?.message || error).slice(0, 500)
+        },
+        $setOnInsert: { eventId: event.id, attempts: 1 }
+      },
+      { upsert: true }
+    );
+  } catch {
+    // El fallo original del webhook es la respuesta relevante.
+  }
+};
+
 const ensureProcessingEvent = async ({ eventModel, event, orderId, mongoSession }) => {
   const previousEvent = await eventModel.findOne({ eventId: event.id }, null, { session: mongoSession });
   if (previousEvent?.status === 'processed') return true;
@@ -49,7 +71,7 @@ const ensureProcessingEvent = async ({ eventModel, event, orderId, mongoSession 
   if (previousEvent?.status === 'ignored') {
     await eventModel.updateOne(
       { eventId: event.id },
-      { $set: { status: 'processing' } },
+      { $set: { status: 'processing', lastError: null }, $inc: { attempts: 1 } },
       { session: mongoSession }
     );
     return false;
@@ -61,7 +83,9 @@ const ensureProcessingEvent = async ({ eventModel, event, orderId, mongoSession 
         eventId: event.id,
         eventType: event.type,
         orderId: orderId ?? null,
-        status: 'processing'
+        status: 'processing',
+        source: 'webhook',
+        attempts: 1
       }], { session: mongoSession });
     } catch (error) {
       if (!isDuplicateKeyError(error)) throw error;
@@ -381,7 +405,10 @@ export const processStripeWebhook = async (
   try {
     await runInTransaction((mongoSession) => applyEvent(mongoSession));
   } catch (error) {
-    if (!(error instanceof InventoryUnavailableError)) throw error;
+    if (!(error instanceof InventoryUnavailableError)) {
+      await recordWebhookFailure({ eventModel, event, orderId, error });
+      throw error;
+    }
     await persistInventoryConflict({
       ...transactionArgs,
       runInTransaction
