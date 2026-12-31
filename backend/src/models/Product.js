@@ -57,6 +57,12 @@ const ProductSchema = new mongoose.Schema({
 ProductSchema.index({ sku: 1 }, { unique: true, sparse: true });
 ProductSchema.index({ category: 1, createdAt: -1 });
 ProductSchema.index({ isActive: 1, createdAt: -1 });
-ProductSchema.index({ name: 'text', description: 'text', category: 'text' });
+ProductSchema.index({ isActive: 1, category: 1, createdAt: -1 });
+ProductSchema.index({ source: 1, createdAt: -1 });
+ProductSchema.index({ source: 1, isActive: 1, category: 1, createdAt: -1 });
+ProductSchema.index(
+  { name: 'text', description: 'text', category: 'text' },
+  { weights: { name: 5, category: 3, description: 1 }, name: 'product_catalog_text' }
+);
 
 export default mongoose.model('Product', ProductSchema);

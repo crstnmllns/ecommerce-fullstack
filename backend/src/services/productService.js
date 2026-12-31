@@ -39,10 +39,20 @@ export const getAll = async ({ q, category, page = 1, limit = 12 } = {}) => {
   const conditions = [];
   const query = typeof q === 'string' ? q.trim() : '';
   const categoryFilter = typeof category === 'string' ? category.trim() : '';
+  const isTextQuery = query.length > 0 && /\s/.test(query);
 
-  if (query) {
-    const pattern = new RegExp(escapeRegExp(query), 'i');
-    conditions.push({ $or: [{ name: pattern }, { description: pattern }, { category: pattern }] });
+  if (isTextQuery) {
+    conditions.push({ $text: { $search: query } });
+  } else if (query) {
+    const prefixPattern = new RegExp(`^${escapeRegExp(query)}`, 'i');
+    const containsPattern = new RegExp(escapeRegExp(query), 'i');
+    conditions.push({
+      $or: [
+        { name: prefixPattern },
+        { category: prefixPattern },
+        { description: containsPattern }
+      ]
+    });
   }
   if (categoryFilter) {
     conditions.push({ category: new RegExp(`^${escapeRegExp(categoryFilter)}$`, 'i') });
@@ -50,9 +60,11 @@ export const getAll = async ({ q, category, page = 1, limit = 12 } = {}) => {
 
   const filter = conditions.length === 0
     ? {}
-    : conditions.length === 1
-      ? conditions[0]
-      : { $and: conditions };
+    : isTextQuery && conditions.length === 2
+      ? { $text: conditions[0].$text, category: conditions[1].category }
+      : conditions.length === 1
+        ? conditions[0]
+        : { $and: conditions };
   const safePage = Math.max(Number(page) || 1, 1);
   const safeLimit = Math.min(Math.max(Number(limit) || 12, 1), 50);
 
