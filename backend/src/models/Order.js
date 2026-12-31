@@ -14,6 +14,7 @@ const OrderSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   stripeSessionId: { type: String, unique: true, sparse: true, trim: true },
   stripePaymentIntentId: { type: String, unique: true, sparse: true, trim: true },
+  stripeRefundId: { type: String, default: null, trim: true },
   items: { type: [OrderItemSchema], required: true, validate: (items) => items.length > 0 },
   totalAmount: { type: Number, required: true, min: 1 },
   refundedAmount: { type: Number, default: 0, min: 0 },

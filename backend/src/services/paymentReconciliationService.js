@@ -249,9 +249,10 @@ export const getReconciliationOverview = async ({
   orderModel = Order,
   eventModel = StripeEvent,
   pendingLimit = 50,
+  conflictLimit = 50,
   eventLimit = 50
 } = {}) => {
-  const [pendingOrders, events] = await Promise.all([
+  const [pendingOrders, inventoryConflicts, events] = await Promise.all([
     orderModel.find({ status: 'pending', stripeSessionId: { $ne: null } })
       .sort({ createdAt: -1 })
       .limit(pendingLimit)
@@ -266,6 +267,23 @@ export const getReconciliationOverview = async ({
         lastStripeEventAt: 1
       })
       .lean(),
+    orderModel.find({ status: 'paid', inventoryStatus: 'conflict' })
+      .sort({ updatedAt: -1 })
+      .limit(conflictLimit)
+      .select({
+        status: 1,
+        paymentStatus: 1,
+        inventoryStatus: 1,
+        stripeSessionId: 1,
+        stripePaymentIntentId: 1,
+        items: 1,
+        totalAmount: 1,
+        currency: 1,
+        createdAt: 1,
+        updatedAt: 1,
+        lastStripeEventAt: 1
+      })
+      .lean(),
     eventModel.find({})
       .sort({ updatedAt: -1 })
       .limit(eventLimit)
@@ -273,6 +291,7 @@ export const getReconciliationOverview = async ({
         eventId: 1,
         eventType: 1,
         orderId: 1,
+        stripeObjectId: 1,
         status: 1,
         reason: 1,
         source: 1,
@@ -284,5 +303,306 @@ export const getReconciliationOverview = async ({
       .lean()
   ]);
 
-  return { pendingOrders, events };
+  return { pendingOrders, inventoryConflicts, conflicts: inventoryConflicts, events };
+};
+
+const beginAdminEvent = async ({ eventModel, eventId, eventType, orderId, mongoSession }) => {
+  const options = mongoSession ? { session: mongoSession } : {};
+  const existing = await eventModel.findOne({ eventId }, null, options);
+  if (existing) {
+    await eventModel.updateOne(
+      { eventId },
+      {
+        $set: {
+          eventType,
+          orderId,
+          status: 'processing',
+          source: 'reconciliation',
+          reason: null,
+          lastError: null,
+          stripeObjectId: null,
+          processedAt: null
+        },
+        $inc: { attempts: 1 }
+      },
+      options
+    );
+    return;
+  }
+
+  await eventModel.create([{
+    eventId,
+    eventType,
+    orderId,
+    status: 'processing',
+    source: 'reconciliation',
+    attempts: 1
+  }], options);
+};
+
+export const resolveInventoryConflict = async (
+  orderId,
+  {
+    orderModel = Order,
+    productModel = Product,
+    eventModel = StripeEvent,
+    runInTransaction = withMongoTransaction
+  } = {}
+) => {
+  const order = await orderModel.findById(orderId);
+  if (!order) throw new HttpError(404, 'Pedido no encontrado.');
+
+  if (order.inventoryStatus === 'committed') {
+    return {
+      orderId: String(order._id),
+      status: order.status,
+      inventoryStatus: 'committed',
+      resolved: false,
+      duplicate: true
+    };
+  }
+
+  if (order.status !== 'paid' || order.inventoryStatus !== 'conflict') {
+    throw new HttpError(409, 'El pedido no tiene un conflicto de inventario pendiente.');
+  }
+
+  const eventId = `admin_inventory_${order._id}`;
+  const eventType = 'admin.inventory.resolve';
+  let resolved = false;
+  let duplicate = false;
+
+  try {
+    await runInTransaction(async (mongoSession) => {
+      resolved = false;
+      duplicate = false;
+      const options = mongoSession ? { session: mongoSession } : {};
+      await beginAdminEvent({ eventModel, eventId, eventType, orderId: order._id, mongoSession });
+
+      const current = await orderModel.findOne({ _id: order._id }, null, options);
+      if (!current) throw new HttpError(404, 'Pedido no encontrado.');
+      if (current.inventoryStatus === 'committed') {
+        duplicate = true;
+        await eventModel.updateOne(
+          { eventId },
+          { $set: { status: 'processed', processedAt: new Date(), lastError: null } },
+          options
+        );
+        return;
+      }
+      if (current.status !== 'paid' || current.inventoryStatus !== 'conflict') {
+        throw new HttpError(409, 'El pedido no tiene un conflicto de inventario pendiente.');
+      }
+
+      for (const item of current.items) {
+        const updatedProduct = await productModel.findOneAndUpdate(
+          { _id: item.productId, stock: { $gte: item.quantity } },
+          { $inc: { stock: -item.quantity } },
+          { new: true, ...options }
+        );
+        if (!updatedProduct) throw new InventoryUnavailableError();
+      }
+
+      await orderModel.updateOne(
+        { _id: current._id, inventoryStatus: 'conflict' },
+        { $set: { inventoryStatus: 'committed', lastStripeEventAt: new Date() } },
+        options
+      );
+      await eventModel.updateOne(
+        { eventId },
+        { $set: { status: 'processed', processedAt: new Date(), lastError: null } },
+        options
+      );
+      resolved = true;
+    });
+  } catch (error) {
+    if (!(error instanceof InventoryUnavailableError)) throw error;
+    await eventModel.updateOne(
+      { eventId },
+      {
+        $set: {
+          eventType,
+          orderId: order._id,
+          status: 'ignored',
+          source: 'reconciliation',
+          reason: 'inventory_unavailable',
+          lastError: error.message,
+          processedAt: null
+        },
+        $setOnInsert: { eventId },
+        $inc: { attempts: 1 }
+      },
+      { upsert: true }
+    );
+    throw new HttpError(409, error.message, { expose: true });
+  }
+
+  const updated = await orderModel.findById(order._id);
+  return {
+    orderId: String(order._id),
+    status: updated?.status ?? order.status,
+    inventoryStatus: 'committed',
+    resolved,
+    duplicate
+  };
+};
+
+export const refundOrderPayment = async (
+  orderId,
+  { amount, reason, idempotencyKey } = {},
+  {
+    stripeClient,
+    orderModel = Order,
+    eventModel = StripeEvent,
+    runInTransaction = withMongoTransaction
+  } = {}
+) => {
+  const order = await orderModel.findById(orderId);
+  if (!order) throw new HttpError(404, 'Pedido no encontrado.');
+
+  const refundedBefore = Number(order.refundedAmount || 0) || 0;
+  const totalAmount = Number(order.totalAmount);
+  const remainingBefore = Math.max(totalAmount - refundedBefore, 0);
+  const requestedAmount = amount === undefined ? remainingBefore : amount;
+  const eventId = idempotencyKey
+    ? `admin_refund_${order._id}_${idempotencyKey}`
+    : `admin_refund_${order._id}_${refundedBefore}_${requestedAmount || 0}`;
+
+  if (idempotencyKey) {
+    const previous = await eventModel.findOne({ eventId });
+    if (previous?.status === 'processed') {
+      return {
+        orderId: String(order._id),
+        refundId: previous.stripeObjectId || order.stripeRefundId || null,
+        amount: null,
+        refundedAmount: order.refundedAmount,
+        refundStatus: order.refundStatus,
+        paymentStatus: order.paymentStatus,
+        duplicate: true
+      };
+    }
+  }
+
+  if (order.status !== 'paid') {
+    throw new HttpError(409, 'Solo se pueden reembolsar pedidos pagados.');
+  }
+  if (!order.stripePaymentIntentId) {
+    throw new HttpError(409, 'El pedido no tiene un PaymentIntent de Stripe asociado.');
+  }
+  if (remainingBefore <= 0 || order.refundStatus === 'refunded') {
+    throw new HttpError(409, 'El pedido ya fue reembolsado en su totalidad.');
+  }
+  if (!Number.isInteger(requestedAmount) || requestedAmount <= 0) {
+    throw new HttpError(400, 'El monto del reembolso debe ser un entero positivo.');
+  }
+  if (requestedAmount > remainingBefore) {
+    throw new HttpError(400, 'El monto del reembolso supera el saldo reembolsable.');
+  }
+
+  if (!idempotencyKey) {
+    const previous = await eventModel.findOne({ eventId });
+    if (previous?.status === 'processed') {
+      return {
+        orderId: String(order._id),
+        refundId: previous.stripeObjectId || order.stripeRefundId || null,
+        amount: null,
+        refundedAmount: order.refundedAmount,
+        refundStatus: order.refundStatus,
+        paymentStatus: order.paymentStatus,
+        duplicate: true
+      };
+    }
+  }
+
+  await eventModel.updateOne(
+    { eventId },
+    {
+      $set: {
+        eventType: 'admin.refund',
+        orderId: order._id,
+        status: 'processing',
+        source: 'reconciliation',
+        reason: reason || null,
+        lastError: null,
+        stripeObjectId: null,
+        processedAt: null
+      },
+      $setOnInsert: { eventId },
+      $inc: { attempts: 1 }
+    },
+    { upsert: true }
+  );
+
+  const client = stripeClient || getStripeClient();
+  const refundParams = {
+    payment_intent: order.stripePaymentIntentId,
+    amount: requestedAmount,
+    metadata: { orderId: String(order._id) }
+  };
+  if (reason) refundParams.reason = reason;
+
+  let refund;
+  try {
+    refund = await client.refunds.create(refundParams, {
+      idempotencyKey: idempotencyKey
+        ? eventId
+        : `admin_refund_${order._id}_${refundedBefore}_${requestedAmount}`
+    });
+  } catch (error) {
+    await eventModel.updateOne(
+      { eventId },
+      {
+        $set: {
+          status: 'ignored',
+          reason: 'refund_failed',
+          lastError: String(error?.message || error).slice(0, 500)
+        }
+      }
+    );
+    throw new HttpError(502, 'No se pudo procesar el reembolso en Stripe.', { expose: true });
+  }
+
+  const refundId = refund?.id || null;
+  const refundedAfter = Math.min(totalAmount, refundedBefore + requestedAmount);
+  const refundStatus = refundedAfter >= totalAmount ? 'refunded' : 'partial';
+  const paymentStatus = refundedAfter >= totalAmount ? 'refunded' : 'partially_refunded';
+
+  await runInTransaction(async (mongoSession) => {
+    const options = mongoSession ? { session: mongoSession } : {};
+    await orderModel.updateOne(
+      { _id: order._id, status: 'paid' },
+      {
+        $set: {
+          refundedAmount: refundedAfter,
+          netAmount: Math.max(totalAmount - refundedAfter, 0),
+          refundStatus,
+          paymentStatus,
+          stripeRefundId: refundId,
+          lastStripeEventAt: new Date()
+        }
+      },
+      options
+    );
+    await eventModel.updateOne(
+      { eventId },
+      {
+        $set: {
+          status: 'processed',
+          stripeObjectId: refundId,
+          processedAt: new Date(),
+          lastError: null
+        }
+      },
+      options
+    );
+  });
+
+  return {
+    orderId: String(order._id),
+    refundId,
+    amount: requestedAmount,
+    refundedAmount: refundedAfter,
+    refundStatus,
+    paymentStatus,
+    duplicate: false
+  };
 };
