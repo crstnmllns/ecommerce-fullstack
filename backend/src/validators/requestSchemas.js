@@ -16,6 +16,10 @@ export const loginSchema = z.object({
   password: passwordSchema
 });
 
+export const googleAuthSchema = z.strictObject({
+  credential: z.string().trim().min(1).max(4096)
+});
+
 export const profileUpdateSchema = z.strictObject({
   name: z.string().trim().min(1).max(100)
 });
