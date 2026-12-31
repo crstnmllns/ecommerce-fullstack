@@ -56,7 +56,7 @@
 ### Frontend
 
 - Use the shared Axios instance from `frontend/src/services/api.ts`.
-- The Axios response interceptor dispatches `auth:unauthorized` on `401` responses when a token exists and the request is not `/auth/login` or `/auth/signup`; `AuthContext` listens, clears local auth and updates state.
+- The Axios request interceptor reads the current token from `localStorage` and sets `Authorization: Bearer <token>` on every request. The response interceptor dispatches `auth:unauthorized` on `401` responses when a token exists and the request is not `/auth/login` or `/auth/signup`; `AuthContext` listens, clears local auth and updates state.
 - Keep shared auth/cart state in the existing contexts unless the task explicitly requires a different state design.
 - `VITE_API_URL` must point to the API base including `/api`; the Vite proxy forwards `/api` to `http://localhost:5000`.
 - `VITE_*` variables are browser-visible. Never place secrets in them.
