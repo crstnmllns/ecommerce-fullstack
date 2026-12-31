@@ -13,6 +13,9 @@ interface CartItem {
   price: number;
   qty: number;
   stock?: number;
+  category?: string;
+  imageURL?: string;
+  images?: { url?: string; alt?: string }[];
 }
 
 interface CartContextValue {
@@ -20,7 +23,44 @@ interface CartContextValue {
   total: number;
   updateQuantity: (id: string, quantity: number) => void;
   removeFromCart: (id: string) => void;
+  syncError?: string;
 }
+
+function CartItemImage({ item }: { item: CartItem }) {
+  const [hasError, setHasError] = useState(false);
+  const primaryImage = item.images?.find((image) => image?.url) || null;
+  const imageUrl = primaryImage?.url || item.imageURL;
+  const initial = item.name.trim().charAt(0).toUpperCase() || '?';
+
+  if (!imageUrl || hasError) {
+    return (
+      <div
+        role="img"
+        aria-label={`Sin imagen para ${item.name}`}
+        className="grid h-20 w-20 place-items-center rounded-xl border border-sand-200 bg-sand-50 font-display text-2xl font-extrabold text-accent-700"
+      >
+        {initial}
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={imageUrl}
+      alt={primaryImage?.alt?.trim() || item.name}
+      loading="lazy"
+      onError={() => setHasError(true)}
+      className="h-20 w-20 rounded-xl border border-sand-100 object-cover"
+    />
+  );
+}
+
+const getCartStockLabel = (item: CartItem) => {
+  const limit = getCartItemLimit(item);
+  if (limit < 1) return 'Sin stock disponible';
+  if (item.qty >= limit) return `Stock disponible: ${limit} · máximo en carrito`;
+  return `Stock disponible: ${limit}`;
+};
 
 let stripePromise: Promise<import('@stripe/stripe-js').Stripe | null> | null = null;
 
@@ -40,7 +80,7 @@ const getStripe = () => {
 };
 
 export default function Checkout() {
-  const { items, total, updateQuantity, removeFromCart } = useContext(CartContext) as CartContextValue;
+  const { items, total, updateQuantity, removeFromCart, syncError } = useContext(CartContext) as CartContextValue;
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState('');
 
@@ -89,6 +129,7 @@ export default function Checkout() {
         <h1 className="ui-page-heading">Tu carrito</h1>
       </div>
       {error && <p role="alert" className="ui-alert-error mb-5">{error}</p>}
+      {syncError && <p role="status" className="mb-5 rounded-lg bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">{syncError}</p>}
 
       {items.length === 0 ? (
         <Card className="mx-auto max-w-xl rounded-[1.75rem] border-sand-200 p-10 text-center shadow-store">
@@ -101,44 +142,60 @@ export default function Checkout() {
           <CardContent className="divide-y divide-sand-100 p-0">
           <ul>
             {items.map(i => (
-              <li key={i._id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-5 sm:px-6">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-display text-lg font-bold text-graphite-900">{i.name}</p>
-                  <div className="mt-2 flex items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="min-h-9 w-9 px-0 py-0"
-                      aria-label={`Reducir cantidad de ${i.name}`}
-                      onClick={() => updateQuantity(i._id, i.qty - 1)}
-                      disabled={i.qty <= 1}
+              <li key={i._id} className="flex flex-col gap-4 px-5 py-5 sm:flex-row sm:items-start sm:justify-between sm:px-6">
+                <div className="flex min-w-0 flex-1 gap-4">
+                  <Link
+                    to={`/product/${i._id}`}
+                    aria-label={`Ver detalle de ${i.name}`}
+                    className="shrink-0 rounded-xl focus:outline-none focus:ring-2 focus:ring-accent-500 focus:ring-offset-2"
+                  >
+                    <CartItemImage item={i} />
+                  </Link>
+                  <div className="min-w-0">
+                    <Link
+                      to={`/product/${i._id}`}
+                      className="line-clamp-2 font-display text-lg font-bold text-graphite-900 hover:text-accent-700 focus:outline-none focus:ring-2 focus:ring-accent-500 focus:ring-offset-2"
                     >
-                      −
-                    </Button>
-                    <span className="min-w-6 text-center text-sm font-bold text-graphite-900" aria-live="polite">
-                      {i.qty}
-                    </span>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="min-h-9 w-9 px-0 py-0"
-                      aria-label={`Aumentar cantidad de ${i.name}`}
-                      onClick={() => updateQuantity(i._id, i.qty + 1)}
-                      disabled={i.qty >= getCartItemLimit(i)}
-                    >
-                      +
-                    </Button>
-                    <span className="ml-2 text-xs text-graphite-500">
-                      Máx. {getCartItemLimit(i)} disponibles
-                    </span>
+                      {i.name}
+                    </Link>
+                    {i.category && (
+                      <p className="mt-1 text-xs font-bold uppercase tracking-[0.14em] text-graphite-400">{i.category}</p>
+                    )}
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="min-h-9 w-9 px-0 py-0"
+                        aria-label={`Reducir cantidad de ${i.name}`}
+                        onClick={() => updateQuantity(i._id, i.qty - 1)}
+                        disabled={i.qty <= 1}
+                      >
+                        −
+                      </Button>
+                      <span className="min-w-6 text-center text-sm font-bold text-graphite-900" aria-live="polite">
+                        {i.qty}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="min-h-9 w-9 px-0 py-0"
+                        aria-label={`Aumentar cantidad de ${i.name}`}
+                        onClick={() => updateQuantity(i._id, i.qty + 1)}
+                        disabled={i.qty >= getCartItemLimit(i)}
+                      >
+                        +
+                      </Button>
+                      <span className="text-xs text-graphite-500">{getCartStockLabel(i)}</span>
+                    </div>
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-4">
+                <div className="flex shrink-0 items-center justify-between gap-4 sm:flex-col sm:items-end">
                   <span className="font-bold text-graphite-900">${(i.price * i.qty).toLocaleString()}</span>
                   <Button
                     type="button"
                     variant="ghost"
                     onClick={() => removeFromCart(i._id)}
+                    aria-label={`Quitar ${i.name} del carrito`}
                   >
                     Quitar
                   </Button>
