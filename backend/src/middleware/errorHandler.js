@@ -5,6 +5,10 @@ const normalizeError = (err) => {
     return { status: 400, message: 'El cuerpo JSON de la solicitud no es válido.' };
   }
 
+  if (err.type === 'entity.too.large' || Number(err.statusCode ?? err.status) === 413) {
+    return { status: 413, message: 'El cuerpo de la solicitud excede el tamaño permitido.' };
+  }
+
   if (err.code === 11000) {
     return { status: 409, message: 'Ya existe un registro con esos datos.' };
   }
