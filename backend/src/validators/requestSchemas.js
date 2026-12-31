@@ -16,6 +16,18 @@ export const loginSchema = z.object({
   password: passwordSchema
 });
 
+export const profileUpdateSchema = z.strictObject({
+  name: z.string().trim().min(1).max(100)
+});
+
+export const changePasswordSchema = z.strictObject({
+  currentPassword: z.string().min(1).max(72),
+  newPassword: z.string().min(8).max(72)
+}).refine(({ currentPassword, newPassword }) => currentPassword !== newPassword, {
+  message: 'La nueva contraseña debe ser diferente a la actual.',
+  path: ['newPassword']
+});
+
 const productImageSchema = z.strictObject({
   provider: z.enum(['cloudinary', 's3', 'memory']).optional(),
   key: z.string().trim().min(1).max(512).optional(),

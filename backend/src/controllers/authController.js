@@ -1,7 +1,9 @@
 import {
+  changePasswordService,
   getCurrentUserService,
   loginService,
-  signupService
+  signupService,
+  updateProfileService
 } from '../services/authService.js';
 
 export const getCurrentUser = async (req, res, next) => {
@@ -26,6 +28,24 @@ export const login = async (req, res, next) => {
   try {
     const { token, user } = await loginService(req.body);
     res.json({ token, user });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateProfile = async (req, res, next) => {
+  try {
+    const user = await updateProfileService(req.user.id, req.body);
+    res.json({ user });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const changePassword = async (req, res, next) => {
+  try {
+    const result = await changePasswordService(req.user.id, req.body);
+    res.json(result);
   } catch (error) {
     next(error);
   }
