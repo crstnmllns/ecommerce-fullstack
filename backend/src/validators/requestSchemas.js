@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MAX_CHECKOUT_ITEMS, MAX_CHECKOUT_QUANTITY } from '../config/checkoutLimits.js';
+import { MAX_CART_ITEMS, MAX_CART_QUANTITY } from '../config/cartLimits.js';
 
 const emailSchema = z.string().trim().toLowerCase().pipe(z.email());
 const passwordSchema = z.string().min(1).max(72);
@@ -109,6 +110,14 @@ export const productQuerySchema = z.strictObject({
 
 export const orderIdSchema = z.strictObject({
   orderId: objectIdSchema
+});
+
+export const cartUpdateSchema = z.strictObject({
+  items: z.array(z.strictObject({
+    productId: objectIdSchema,
+    qty: z.number().int().min(1).max(MAX_CART_QUANTITY)
+  })).max(MAX_CART_ITEMS),
+  merge: z.boolean().optional().default(false)
 });
 
 export const checkoutSchema = z.strictObject({
