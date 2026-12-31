@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { Button } from './ui/Button';
 
 export default function ProductCard({ product, onAdd, isDeleting, onEdit, onDelete, canManage }) {
+  const imageUrl = product.images?.[0]?.url || product.imageURL;
   return (
     <article className="ui-store-card group min-w-0 overflow-hidden p-3 transition duration-300 hover:-translate-y-1 hover:border-accent-300 hover:shadow-store">
       <Link
@@ -9,9 +10,9 @@ export default function ProductCard({ product, onAdd, isDeleting, onEdit, onDele
         aria-label={`Ver ${product.name}`}
         className="block aspect-[4/5] overflow-hidden rounded-[1.25rem] bg-sand-100"
       >
-        {product.imageURL ? (
+        {imageUrl ? (
           <img
-            src={product.imageURL}
+            src={imageUrl}
             alt={product.name}
             loading="lazy"
             decoding="async"
