@@ -16,12 +16,29 @@ export const loginSchema = z.object({
   password: passwordSchema
 });
 
+const productImageSchema = z.strictObject({
+  provider: z.enum(['cloudinary', 's3', 'memory']).optional(),
+  key: z.string().trim().min(1).max(512).optional(),
+  url: z.url().max(2048),
+  alt: z.string().trim().max(200).optional(),
+  width: z.number().int().nonnegative().optional(),
+  height: z.number().int().nonnegative().optional(),
+  format: z.string().trim().max(20).optional(),
+  bytes: z.number().int().nonnegative().optional(),
+  order: z.number().int().nonnegative().optional()
+});
+
+const imagesSchema = z.array(productImageSchema).max(5);
+
 const productFields = {
   name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(2000),
   category: z.string().trim().min(1).max(100),
   price: z.number().int().positive(),
   imageURL: z.string().trim().max(2048),
+  images: imagesSchema,
+  sku: z.string().trim().min(1).max(100),
+  isActive: z.boolean(),
   stock: z.number().int().nonnegative()
 };
 
@@ -31,6 +48,9 @@ export const createProductSchema = z.strictObject({
   category: productFields.category.optional(),
   price: productFields.price,
   imageURL: productFields.imageURL.optional(),
+  images: productFields.images.optional(),
+  sku: productFields.sku.optional(),
+  isActive: productFields.isActive.optional(),
   stock: productFields.stock.optional()
 });
 
@@ -40,9 +60,24 @@ export const updateProductSchema = z.strictObject({
   category: productFields.category.optional(),
   price: productFields.price.optional(),
   imageURL: productFields.imageURL.optional(),
+  images: productFields.images.optional(),
+  sku: productFields.sku.optional(),
+  isActive: productFields.isActive.optional(),
   stock: productFields.stock.optional()
 }).refine((payload) => Object.keys(payload).length > 0, {
   message: 'Debe incluir al menos un campo permitido para actualizar.'
+});
+
+export const productImageUploadSchema = z.strictObject({
+  fileName: z.string().trim().min(1).max(255),
+  mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
+  data: z.string().trim().min(1),
+  alt: z.string().trim().max(200).optional()
+});
+
+export const productImageDeleteSchema = z.strictObject({
+  provider: z.enum(['cloudinary', 's3', 'memory']).optional(),
+  key: z.string().trim().min(1).max(512)
 });
 
 export const productIdSchema = z.strictObject({

@@ -46,7 +46,7 @@ app.use(cors({
 
 // Stripe signs the exact request bytes, so the webhook must run before JSON parsing.
 app.use('/api/payments/webhook', stripeWebhookRoutes);
-app.use(express.json());
+app.use(express.json({ limit: '8mb' }));
 
 export const createReadinessHandler = (isReady = isDatabaseReady) => (_req, res) => {
   if (!isReady()) {

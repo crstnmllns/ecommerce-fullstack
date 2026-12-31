@@ -5,4 +5,9 @@ export interface AppConfig {
   stripeSecretKey: string | undefined;
   stripeWebhookSecret: string | undefined;
   corsAllowedOrigins: string | undefined;
+  storageProvider: string;
+  cloudinaryCloudName: string | undefined;
+  cloudinaryApiKey: string | undefined;
+  cloudinaryApiSecret: string | undefined;
+  cloudinaryFolder: string;
 }
