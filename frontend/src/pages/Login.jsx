@@ -6,6 +6,7 @@ import { Button } from '../components/ui/Button';
 import { Card, CardContent, CardHeader } from '../components/ui/Card';
 import { Input } from '../components/ui/Input';
 import { Label } from '../components/ui/Label';
+import GoogleLoginButton from '../components/GoogleLoginButton';
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -73,6 +74,7 @@ export default function Login() {
               </Link>
             </p>
           </form>
+          <GoogleLoginButton />
         </CardContent>
       </Card>
     </div>

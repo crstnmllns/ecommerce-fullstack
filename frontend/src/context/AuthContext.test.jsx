@@ -8,6 +8,8 @@ const wrapper = ({ children }) => <AuthProvider>{children}</AuthProvider>;
 
 afterEach(() => {
   delete api.defaults.headers.common.Authorization;
+  localStorage.clear();
+  vi.restoreAllMocks();
 });
 
 describe('AuthProvider', () => {
@@ -22,6 +24,23 @@ describe('AuthProvider', () => {
     expect(result.current.authError).toBeNull();
     expect(localStorage.getItem('token')).toBeNull();
     expect(api.defaults.headers.common.Authorization).toBeUndefined();
+  });
+
+  it('logs in with a Google credential and stores the session', async () => {
+    const user = { id: 'g1', name: 'Ana Google', email: 'ana@example.com', role: 'user' };
+    const postSpy = vi.spyOn(api, 'post').mockResolvedValue({ data: { token: 'google-token', user } });
+
+    const { result } = renderHook(() => useContext(AuthContext), { wrapper });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    await act(async () => {
+      await result.current.loginWithGoogle('google-credential');
+    });
+
+    expect(postSpy).toHaveBeenCalledWith('/auth/google', { credential: 'google-credential' });
+    expect(localStorage.getItem('token')).toBe('google-token');
+    expect(api.defaults.headers.common.Authorization).toBe('Bearer google-token');
+    expect(result.current.user).toEqual(user);
   });
 
   it('allows retrying session verification after a network error', async () => {
