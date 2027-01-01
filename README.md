@@ -96,8 +96,12 @@ Edita `.env` y configura:
 JWT_SECRET=<SECRETO_ALEATORIO_LARGO>
 STRIPE_SECRET_KEY=<CLAVE_SECRETA_DE_PRUEBA_DE_STRIPE>
 VITE_STRIPE_PUBLISHABLE_KEY=<CLAVE_PUBLICABLE_DE_PRUEBA_DE_STRIPE>
+VITE_GOOGLE_CLIENT_ID=<CLIENT_ID_DE_GOOGLE>
+GOOGLE_CLIENT_ID=<CLIENT_ID_DE_GOOGLE>
 MONGO_HOST_PORT=27018
 ```
+
+Agrega además las variables de almacenamiento (`STORAGE_PROVIDER`, `CLOUDINARY_*` o `S3_*`) y email (`EMAIL_PROVIDER`, `EMAIL_FROM`, `APP_URL`, `RESEND_API_KEY`) que necesites; están documentadas en `.env.example` y `backend/.env.example`. Sin credenciales de almacenamiento, la subida de imágenes falla (el catálogo demo con imágenes locales sigue funcionando).
 
 El secreto `STRIPE_WEBHOOK_SECRET` no se configura manualmente en Docker. El servicio `stripe-cli` obtiene el secreto de Stripe CLI, lo comparte con el backend y mantiene el reenvío de eventos hacia `http://backend:5000/api/payments/webhook`.
 
