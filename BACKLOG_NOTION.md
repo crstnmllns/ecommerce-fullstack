@@ -1,6 +1,6 @@
 # Backlog para importar a Notion
 
-Documento de planificación/importación local. La integración de Notion no está disponible en esta sesión, por lo que el seguimiento se realiza en este archivo. `BACKLOG-01` a `BACKLOG-18` quedaron implementados y mergeados en `release/1.0.0` (PR #8 y fix PR #9). `BACKLOG-19` a `BACKLOG-34` forman la planificación de `release/1.1.0` y se implementan en ramas `feature/BACKLOG-<ID>-...` mergeadas a `release/1.1.0`.
+Documento de planificación/importación local. La integración de Notion no está disponible en esta sesión, por lo que el seguimiento se realiza en este archivo. `BACKLOG-01` a `BACKLOG-18` quedaron implementados y mergeados en `release/1.0.0` (PR #8 y fix PR #9). `BACKLOG-19` a `BACKLOG-34` quedaron implementados en ramas `feature/BACKLOG-<ID>-...` y mergeados a `release/1.1.0`; falta el push/PR de la release y la actualización de Estado en Notion cuando corresponda.
 
 ## Reglas de importación
 
@@ -64,22 +64,22 @@ Documento de planificación/importación local. La integración de Notion no est
 | BACKLOG-16 | Reducir duplicación visual y retirar dependencias sin uso | TECHNICAL DEBT | P3 | M | frontend/ui | — | Completado |
 | BACKLOG-17 | Code splitting, lazy load de Stripe y optimización de render | PERFORMANCE | P3 | M | frontend/ui | — | Completado |
 | BACKLOG-18 | Alinear validación Mongoose y configuración de arranque | TECHNICAL DEBT | P3 | M | backend/models | — | Completado |
-| BACKLOG-19 | Reconciliación de pedidos pendientes y trazabilidad de webhooks Stripe | BUG | P0 | L | backend/payments | — | Pendiente |
-| BACKLOG-20 | Servicio modular de almacenamiento de imágenes y adaptador Cloudinary | FEATURE | P1 | L | backend/models | Credenciales Cloudinary / decisión de proveedor | Pendiente |
-| BACKLOG-21 | Formulario admin de productos con múltiples imágenes | FEATURE | P1 | L | frontend/admin | BACKLOG-20 | Pendiente |
-| BACKLOG-22 | API de perfil: actualizar nombre y cambiar contraseña | FEATURE | P1 | M | backend/auth | — | Pendiente |
-| BACKLOG-23 | Menú y pantalla de administración del perfil | FEATURE | P1 | M | frontend/auth | BACKLOG-22 | Pendiente |
-| BACKLOG-24 | Google OAuth backend y vinculación de cuentas | FEATURE | P1 | L | backend/auth | BACKLOG-22 / credenciales Google | Pendiente |
-| BACKLOG-25 | Google Sign-In en login y registro | FEATURE | P1 | M | frontend/auth | BACKLOG-24 | Pendiente |
-| BACKLOG-26 | Modelo y API de carrito híbrido persistente | FEATURE | P1 | L | backend/models | — | Pendiente |
-| BACKLOG-27 | Sincronización frontend del carrito híbrido | FEATURE | P1 | L | frontend/cart | BACKLOG-26 | Pendiente |
-| BACKLOG-28 | Rediseño visual del carrito con miniaturas y enlaces | FEATURE | P2 | M | frontend/cart | BACKLOG-20, BACKLOG-27 | Pendiente |
-| BACKLOG-29 | Historial de pedidos del cliente | FEATURE | P2 | M | backend/payments | BACKLOG-23 | Pendiente |
-| BACKLOG-30 | Verificación de email y recuperación de contraseña | FEATURE | P2 | L | backend/auth | BACKLOG-22, BACKLOG-24 | Pendiente |
-| BACKLOG-31 | Resolver conflictos de inventario y reembolsos desde admin | FEATURE | P2 | L | backend/admin | BACKLOG-19 | Pendiente |
-| BACKLOG-32 | Cabeceras de seguridad y límites de payload | SECURITY | P2 | S | backend/config | — | Pendiente |
-| BACKLOG-33 | Índices y búsqueda eficiente del catálogo | PERFORMANCE | P3 | M | backend/models | — | Pendiente |
-| BACKLOG-34 | Adaptador S3-compatible (Cloudflare R2) y migración de imágenes | FEATURE | P3 | L | backend/models | BACKLOG-20 | Pendiente |
+| BACKLOG-19 | Reconciliación de pedidos pendientes y trazabilidad de webhooks Stripe | BUG | P0 | L | backend/payments | — | Completado |
+| BACKLOG-20 | Servicio modular de almacenamiento de imágenes y adaptador Cloudinary | FEATURE | P1 | L | backend/models | Credenciales Cloudinary / decisión de proveedor | Completado |
+| BACKLOG-21 | Formulario admin de productos con múltiples imágenes | FEATURE | P1 | L | frontend/admin | BACKLOG-20 | Completado |
+| BACKLOG-22 | API de perfil: actualizar nombre y cambiar contraseña | FEATURE | P1 | M | backend/auth | — | Completado |
+| BACKLOG-23 | Menú y pantalla de administración del perfil | FEATURE | P1 | M | frontend/auth | BACKLOG-22 | Completado |
+| BACKLOG-24 | Google OAuth backend y vinculación de cuentas | FEATURE | P1 | L | backend/auth | BACKLOG-22 / credenciales Google | Completado |
+| BACKLOG-25 | Google Sign-In en login y registro | FEATURE | P1 | M | frontend/auth | BACKLOG-24 | Completado |
+| BACKLOG-26 | Modelo y API de carrito híbrido persistente | FEATURE | P1 | L | backend/models | — | Completado |
+| BACKLOG-27 | Sincronización frontend del carrito híbrido | FEATURE | P1 | L | frontend/cart | BACKLOG-26 | Completado |
+| BACKLOG-28 | Rediseño visual del carrito con miniaturas y enlaces | FEATURE | P2 | M | frontend/cart | BACKLOG-20, BACKLOG-27 | Completado |
+| BACKLOG-29 | Historial de pedidos del cliente | FEATURE | P2 | M | backend/payments | BACKLOG-23 | Completado |
+| BACKLOG-30 | Verificación de email y recuperación de contraseña | FEATURE | P2 | L | backend/auth | BACKLOG-22, BACKLOG-24 | Completado |
+| BACKLOG-31 | Resolver conflictos de inventario y reembolsos desde admin | FEATURE | P2 | L | backend/admin | BACKLOG-19 | Completado |
+| BACKLOG-32 | Cabeceras de seguridad y límites de payload | SECURITY | P2 | S | backend/config | — | Completado |
+| BACKLOG-33 | Índices y búsqueda eficiente del catálogo | PERFORMANCE | P3 | M | backend/models | — | Completado |
+| BACKLOG-34 | Adaptador S3-compatible (Cloudflare R2) y migración de imágenes | FEATURE | P3 | L | backend/models | BACKLOG-20 | Completado |
 
 \* El tipo `TESTING` no está en la lista de tipos permitidos; importar como `TECHNICAL DEBT` (o `FEATURE` si la base de Notion habilita un tipo propio). No inventar un tipo nuevo sin confirmar el esquema de Notion.
 
