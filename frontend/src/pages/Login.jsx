@@ -53,7 +53,12 @@ export default function Login() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="login-password">Contraseña</Label>
+              <div className="flex items-center justify-between gap-3">
+                <Label htmlFor="login-password">Contraseña</Label>
+                <Link to="/forgot-password" className="text-sm font-semibold text-accent-700 hover:underline">
+                  ¿Olvidaste tu contraseña?
+                </Link>
+              </div>
               <Input
                 id="login-password"
                 name="password"
