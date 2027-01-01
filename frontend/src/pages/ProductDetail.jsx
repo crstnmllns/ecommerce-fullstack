@@ -17,6 +17,7 @@ export default function ProductDetail() {
   const [actionError, setActionError] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [selectedImage, setSelectedImage] = useState(0);
   const { addToCart } = useContext(CartContext);
   const { user } = useContext(AuthContext);
   const isAdmin = user?.role === 'admin';
@@ -28,6 +29,7 @@ export default function ProductDetail() {
     setIsNotFound(false);
     setActionError('');
     setIsLoading(true);
+    setSelectedImage(0);
 
     api.get(`/products/${id}`)
       .then(({ data }) => {
@@ -93,20 +95,48 @@ export default function ProductDetail() {
     );
   }
 
+  const gallery = Array.isArray(prod.images) && prod.images.length > 0
+    ? prod.images
+    : (prod.imageURL ? [{ url: prod.imageURL, alt: prod.name }] : []);
+  const activeImage = gallery[Math.min(selectedImage, gallery.length - 1)];
+
   return (
     <main className="ui-container flex-1 py-8 sm:py-12">
       <Link to="/products" className="mb-6 inline-flex text-sm font-bold text-graphite-500 hover:text-accent-700">
         ← Volver al catálogo
       </Link>
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(320px,.85fr)] lg:items-start">
-      <div className="ui-store-card overflow-hidden border border-sand-200 bg-sand-100 p-3">
-        <img
-          src={prod.imageURL}
-          alt={prod.name}
-          loading="lazy"
-          decoding="async"
-          className="aspect-[4/5] h-full w-full rounded-[1.25rem] object-cover"
-        />
+      <div className="space-y-3">
+        <div className="ui-store-card overflow-hidden border border-sand-200 bg-sand-100 p-3">
+          {activeImage ? (
+            <img
+              src={activeImage.url}
+              alt={activeImage.alt || prod.name}
+              loading="lazy"
+              decoding="async"
+              className="aspect-[4/5] h-full w-full rounded-[1.25rem] object-cover"
+            />
+          ) : (
+            <div className="flex aspect-[4/5] items-center justify-center rounded-[1.25rem] text-sm text-graphite-500">Sin imagen</div>
+          )}
+        </div>
+        {gallery.length > 1 && (
+          <ul aria-label="Imágenes del producto" className="flex flex-wrap gap-2">
+            {gallery.map((image, index) => (
+              <li key={image.key || image.url || index}>
+                <button
+                  type="button"
+                  onClick={() => setSelectedImage(index)}
+                  aria-label={`Ver imagen ${index + 1} de ${gallery.length}`}
+                  aria-current={index === selectedImage ? 'true' : undefined}
+                  className={`overflow-hidden rounded-xl border-2 p-1 ${index === selectedImage ? 'border-accent-600' : 'border-sand-200'}`}
+                >
+                  <img src={image.url} alt="" className="h-16 w-16 rounded-lg object-cover" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
       <section className="ui-store-card p-6 sm:p-8 lg:sticky lg:top-28">
         <p className="ui-eyebrow mb-3">Producto</p>

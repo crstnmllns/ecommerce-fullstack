@@ -25,13 +25,13 @@
 
 ## 1. Descripción general del proyecto
 
-El repositorio implementa una tienda web de demostración con una arquitectura cliente-servidor. El frontend permite navegar un catálogo con búsqueda, categorías y paginación, consultar el detalle de productos, mantener un carrito persistente en el navegador, crear una cuenta e iniciar sesión. El backend expone una API HTTP con Express, persiste usuarios, productos, pedidos y eventos de Stripe en MongoDB mediante Mongoose, valida solicitudes con Zod, firma tokens JWT y crea sesiones de pago de Stripe Checkout.
+El repositorio implementa una tienda web de demostración con una arquitectura cliente-servidor. El frontend permite navegar un catálogo con búsqueda, categorías y paginación, consultar el detalle de productos, mantener un carrito híbrido persistente, crear una cuenta e iniciar sesión (incluido Google Sign-In), gestionar el perfil y consultar el historial de pedidos. El backend expone una API HTTP con Express, persiste usuarios, productos, pedidos, carritos y eventos de Stripe en MongoDB mediante Mongoose, valida solicitudes con Zod, firma tokens JWT, crea sesiones de pago de Stripe Checkout y ofrece almacenamiento de imágenes configurable (Cloudinary, S3-compatible o memoria).
 
 ### Problema y propósito
 
 El proyecto reúne en una aplicación los flujos básicos de una tienda en línea: catálogo, autenticación, operaciones de mantenimiento de productos y redirección a una pasarela de pago. Es útil como ejercicio/prototipo Full Stack para mostrar la integración de React con una API Node.js, persistencia documental y un proveedor externo de pagos.
 
-El código implementa pedidos, confirmación mediante webhook y descuento transaccional de inventario al confirmarse el pago. La página de éxito consulta el estado persistido del pedido, pero aún no ofrece historial de compras para el cliente. Existe un panel administrativo bajo `/admin`, protegido por JWT y rol `admin`, con resumen, órdenes, clientes, productos, pagos, reportes y sincronización histórica de Stripe.
+El código implementa pedidos, confirmación mediante webhook, descuento transaccional de inventario al confirmarse el pago, historial de compras del cliente, verificación de email y recuperación de contraseña. Existe un panel administrativo bajo `/admin`, protegido por JWT y rol `admin`, con resumen, órdenes, clientes, productos con múltiples imágenes, pagos con reconciliación y reembolsos, reportes y sincronización histórica de Stripe.
 
 ### Capacidades observadas
 
@@ -227,11 +227,11 @@ Los formularios de login, registro y producto usan etiquetas `label` asociadas a
 
 ### Inicio y configuración del servidor
 
-`backend/src/server.js` carga la configuración, crea Express y configura CORS con los orígenes predeterminados `http://localhost:5173` y `https://e-full-stack.netlify.app`, más los orígenes de `CORS_ALLOWED_ORIGINS` separados por comas. Permite solicitudes sin `Origin`, acepta previews de Netlify solo con `CORS_ALLOW_NETLIFY_PREVIEWS=true` y responde `403` ante un origen no permitido. Expone `X-Export-Total` y `X-Export-Truncated`. El webhook se monta antes de `express.json()` con `express.raw()`; después se activa el parser JSON, se montan las rutas y el middleware de errores. `startServer()` valida la configuración y espera la conexión a MongoDB antes de abrir el puerto. El puerto predeterminado es `5000`; `PORT`, si se define, debe ser un entero entre 1 y 65535.
+`backend/src/server.js` carga la configuración, aplica `securityHeaders` (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`) y configura CORS con los orígenes predeterminados `http://localhost:5173` y `https://e-full-stack.netlify.app`, más los orígenes de `CORS_ALLOWED_ORIGINS` separados por comas. Permite solicitudes sin `Origin`, acepta previews de Netlify solo con `CORS_ALLOW_NETLIFY_PREVIEWS=true` y responde `403` ante un origen no permitido. Expone `X-Export-Total` y `X-Export-Truncated`. El webhook se monta antes de `express.json()` con `express.raw()`; después se activa el parser JSON normal (`100kb`), mientras `/api/products/images` admite hasta `7mb`; los excesos responden JSON `413`. Luego se montan las rutas y el middleware de errores. `startServer()` valida la configuración y espera la conexión a MongoDB antes de abrir el puerto. El puerto predeterminado es `5000`; `PORT`, si se define, debe ser un entero entre 1 y 65535.
 
 `GET /health/ready` usa `createReadinessHandler`/`isDatabaseReady` y responde `200` con `{"status":"ready","database":"connected"}` si Mongoose está conectado y `503` con `{"status":"not_ready","database":"disconnected"}` en caso contrario. Si falta `MONGO_URI` o `JWT_SECRET`, o la conexión inicial a MongoDB falla, el backend informa el problema y no abre el puerto. La clave Stripe solo es necesaria al solicitar un checkout y el secreto webhook al recibir eventos.
 
-`backend/src/config/config.ts` centraliza puerto, URI Mongo, secreto JWT, claves Stripe y CORS, y `validateConfig()` valida `MONGO_URI`, `JWT_SECRET`, `PORT`, exige ambas claves Stripe si alguna está definida y rechaza orígenes inválidos en `CORS_ALLOWED_ORIGINS` antes de iniciar. `backend/src/config/rateLimits.js` lee `RATE_LIMIT_WINDOW_MS`, `AUTH_RATE_LIMIT_MAX` y `CHECKOUT_RATE_LIMIT_MAX`; `backend/src/config/checkoutLimits.js` define los máximos de líneas y cantidades del checkout. Los módulos de autenticación usan `config`; el middleware JWT lee `process.env.JWT_SECRET` directamente. El rate limiter es en memoria por IP, devuelve `429` y cabecera `Retry-After`.
+`backend/src/config/config.ts` centraliza puerto, URI Mongo, secreto JWT, claves Stripe, CORS, almacenamiento, Google, email y URL de la app. `validateConfig()` valida `MONGO_URI`, `JWT_SECRET`, `PORT`, exige ambas claves Stripe si alguna está definida, rechaza orígenes inválidos en `CORS_ALLOWED_ORIGINS`, valida `STORAGE_PROVIDER` y sus credenciales (`cloudinary`/`s3`/`memory`), `EMAIL_PROVIDER` (`console`/`resend`/`none`) y `APP_URL`. `backend/src/config/rateLimits.js` lee `RATE_LIMIT_WINDOW_MS`, `AUTH_RATE_LIMIT_MAX` y `CHECKOUT_RATE_LIMIT_MAX`; `backend/src/config/checkoutLimits.js` define los máximos de líneas y cantidades del checkout. Los módulos de autenticación usan `config`; el middleware JWT lee `process.env.JWT_SECRET` directamente. El rate limiter es en memoria por IP, devuelve `429` y cabecera `Retry-After`.
 
 ### Rutas y operaciones
 
@@ -241,12 +241,20 @@ Todas las rutas API llevan prefijo `/api` por el montaje en `backend/src/server.
 |---|---|---|---|
 | POST | `/api/auth/signup` | Rate limit + `validateBody` | Crear usuario; respuesta 201 `{ msg: 'Usuario creado' }`. |
 | POST | `/api/auth/login` | Rate limit + `validateBody` | Validar credenciales y devolver token y datos públicos del usuario. |
-| GET | `/api/auth/me` | `isAuth` | Devolver `{ user: { id, name, email, role } }` para el token vigente; cuenta inexistente responde 401. |
-| GET | `/api/products` | `validateQuery` | Listar productos con `q`, `category`, `page` y `limit`; devuelve `{ products, pagination }`. |
+| GET | `/api/auth/me` | `isAuth` | Devolver `{ user: { id, name, email, role } }` para el token vigente; cuenta inexistente o `tokenVersion` desactualizada responde 401. |
+| PATCH | `/api/auth/profile` | `isAuth`, `validateBody` | Actualizar el nombre del usuario autenticado. |
+| POST | `/api/auth/change-password` | `isAuth`, rate limit, `validateBody` | Cambiar contraseña, incrementar `tokenVersion` e invalidar JWT anteriores. |
+| POST | `/api/auth/google` | Rate limit, `validateBody` | Validar ID token de Google, vincular/crear cuenta y devolver JWT. |
+| POST | `/api/auth/verify-email/request` y `/verify-email/confirm` | `isAuth` (request), rate limit, `validateBody` | Enviar y confirmar token de verificación de email (hash, un solo uso, 24 h). |
+| POST | `/api/auth/password-reset/request` y `/password-reset/confirm` | Rate limit, `validateBody` | Solicitar recuperación (respuesta genérica) y establecer nueva contraseña (1 h). |
+| GET | `/api/products` | `validateQuery` | Listar productos con `q`, `category`, `page` y `limit`; búsqueda por prefijo/índice de texto; devuelve `{ products, pagination }`. |
 | GET | `/api/products/:id` | `validateParams` | Buscar producto por ID ObjectId. |
 | POST | `/api/products` | `isAuth`, `isAdmin`, `validateBody` | Crear producto (admin). |
 | PUT | `/api/products/:id` | `isAuth`, `isAdmin`, `validateParams`, `validateBody` | Actualizar producto (admin). |
 | DELETE | `/api/products/:id` | `isAuth`, `isAdmin`, `validateParams` | Eliminar producto (admin). |
+| POST/DELETE | `/api/products/images` | `isAuth`, `isAdmin`, `validateBody` | Subir o eliminar imágenes en el proveedor configurado (límite JSON 7 MB). |
+| GET/PUT/DELETE | `/api/cart` | `isAuth`; `validateBody` en PUT | Leer, sincronizar (`{ items, merge }`) o vaciar el carrito del usuario; TTL 30 días. |
+| GET | `/api/orders` | `isAuth`, `validateQuery` | Historial paginado de pedidos del usuario autenticado. |
 | POST | `/api/payments/create-checkout-session` | Rate limit, `optionalAuth`, `validateBody` | Recibir `items: [{ productId, quantity }]`, consultar el catálogo, persistir un pedido pendiente (con `userId` si hay token) y crear una sesión Stripe asociada. |
 | GET | `/api/payments/orders/:orderId/status` | `optionalAuth`, `validateParams` | Consultar estado e inventario del pedido; si tiene `userId`, solo su dueño puede verlo. |
 | POST | `/api/payments/webhook` | Cuerpo raw + `stripe-signature` | Verificar firma e idempotencia; cambiar el estado del pedido ante eventos válidos. |
@@ -258,15 +266,22 @@ Todas las rutas API llevan prefijo `/api` por el montaje en `backend/src/server.
 | GET | `/api/admin/payments` | `isAuth`, `isAdmin`, `validateQuery` | Listar pagos, reembolsos e importes. |
 | GET | `/api/admin/reports/orders.csv` y `/reports/export` | `isAuth`, `isAdmin`, `validateQuery` | Exportar órdenes filtradas a CSV con headers de total/truncado. |
 | POST | `/api/admin/payments/sync-historical` | `isAuth`, `isAdmin`, `validateQuery` | Sincronizar historial de Stripe de forma paginada. |
+| GET | `/api/admin/payments/reconciliation` | `isAuth`, `isAdmin`, `validateQuery` | Listar pedidos pendientes y conflictos de inventario/pago para revisión. |
+| POST | `/api/admin/orders/:orderId/reconcile` | `isAuth`, `isAdmin`, `validateParams` | Reconciliar un pedido puntual con Stripe. |
+| POST | `/api/admin/orders/:orderId/resolve-inventory` | `isAuth`, `isAdmin`, `validateParams` | Reintentar el descuento de stock de un pedido en conflicto y marcarlo `committed` si hay existencias. |
+| POST | `/api/admin/orders/:orderId/refund` | `isAuth`, `isAdmin`, `validateParams`, `validateBody` | Reembolso parcial/total idempotente con clave de idempotencia opcional. |
 
-Definiciones en `backend/src/routes/auth.js`, `backend/src/routes/products.js`, `backend/src/routes/payments.js`, `backend/src/routes/stripeWebhook.js` y `backend/src/routes/admin.js`; el montaje está en `backend/src/server.js`.
+Definiciones en `backend/src/routes/auth.js`, `backend/src/routes/products.js`, `backend/src/routes/payments.js`, `backend/src/routes/cart.js`, `backend/src/routes/orders.js`, `backend/src/routes/stripeWebhook.js` y `backend/src/routes/admin.js`; el montaje está en `backend/src/server.js`.
 
 ### Controllers, services y modelos
 
 - Los controladores de autenticación (`backend/src/controllers/authController.js`) llaman a `authService`, responden con códigos JSON y delegan excepciones con `next(error)`.
-- `backend/src/services/authService.js` crea usuarios, verifica el hash, genera JWT y entrega DTOs públicos sin contraseña para login y consulta de sesión.
+- `backend/src/services/authService.js` crea usuarios, verifica el hash, genera JWT con `tokenVersion` y entrega DTOs públicos sin contraseña; incluye login con Google. `emailService`/`tokenService` gestionan verificación y reset con tokens hasheados de un solo uso.
 - Los controladores de productos (`backend/src/controllers/productController.js`) adaptan parámetros/JSON/query a los servicios.
-- `backend/src/services/productService.js` usa Mongoose para `save`, `find` con filtros/paginación, `countDocuments`, `findById`, `findByIdAndUpdate` y `findByIdAndDelete`. `getAll` normaliza `q`/`category`, escapa regex y devuelve `{ products, pagination }`.
+- `backend/src/services/productService.js` usa Mongoose para `save`, `find` con filtros/paginación, `countDocuments`, `findById`, `findByIdAndUpdate` y `findByIdAndDelete`. `getAll` normaliza `q`/`category` y usa búsqueda por prefijos (`name`/`category`/descripción) o `$text` para varias palabras, devolviendo `{ products, pagination }`.
+- `backend/src/services/cartService.js` y `backend/src/models/Cart.js` persisten el carrito autenticado con TTL de 30 días y límites de 100 unidades/línea y 100 productos.
+- `backend/src/services/orderService.js` lista el historial paginado del usuario; `paymentReconciliationService.js` reconcilia pedidos pendientes con Stripe y detecta conflictos de inventario. `adminService.js` expone las acciones administrativas de reconciliación, resolución de inventario y reembolsos parciales/totales.
+- `backend/src/services/storage/` contiene `storageService` con adaptadores `cloudinary`, `s3` (SigV4 propio) y `memory`; `migrationService.js` y `scripts/migrate-images-to-s3.js` implementan la migración idempotente sin borrar originales.
 - `backend/src/controllers/paymentController.js` solicita al servicio de checkout el pedido y la sesión Stripe; devuelve `sessionId` y `orderId`. Para el estado delega en `orderService.getStatus`, que aplica la propiedad por `userId`.
 - `backend/src/services/checkoutService.js` consulta precios/stock, guarda el pedido pendiente (con `userId` opcional) y crea la sesión Stripe con `orderId` en `metadata` y `client_reference_id`.
 - `backend/src/services/stripeWebhookService.js` valida la firma y procesa eventos Checkout completados, fallidos o expirados, `payment_intent` y reembolsos; registra eventos ignorados en `StripeEvent` y evita reintentos duplicados mediante `_id` determinista.
@@ -325,12 +340,13 @@ La persistencia es MongoDB, conectada mediante Mongoose. `backend/src/config/db.
 
 | Modelo/colección Mongoose | Campos | Reglas observadas |
 |---|---|---|
-| `User` / `users` | `name`, `email`, `password`, `role`, `source`, timestamps | `name`, `email`, `password` requeridos; `email` único; `role` predeterminado a `user`; `source` distingue `live` de `seed`; contraseña se hashea en hook `pre('save')`. |
-| `Product` / `products` | `name`, `description`, `category`, `price`, `imageURL`, `stock`, `source`, timestamps | `name` y `price` requeridos; `category` por defecto `'Sin categoría'`; `stock` predeterminado a 0; `source` distingue datos reales de demo. La API valida nombre/descripción/categoría/precio entero positivo/stock entero no negativo con Zod; el checkout comprueba disponibilidad y el webhook descuenta stock con actualización condicional dentro de una transacción. |
-| `Order` / `orders` | `userId`, `stripeSessionId`, `stripePaymentIntentId`, `items`, `totalAmount`, `refundedAmount`, `netAmount`, `currency`, `status`, `paymentStatus`, `refundStatus`, `inventoryStatus`, `source`, `lastStripeEventAt`, timestamps | `userId` es opcional para conservar checkout de invitado. Los artículos guardan copia de ID, nombre, precio unitario, cantidad y subtotal. `netAmount` = `totalAmount - refundedAmount`; `paymentStatus` y `refundStatus` reflejan webhooks y sincronización; `inventoryStatus` distingue `not_applied`, `committed` y `conflict`; `source` marca datos demo. |
-| `StripeEvent` / `stripeevents` | `eventId`, `eventType`, `orderId`, `status`, `reason`, `processedAt`, timestamps | `eventId` es único; guarda webhooks procesados e ignorados para que reintentos no repitan transiciones; `reason` explica por qué un evento se marcó `ignored`. |
+| `User` / `users` | `name`, `email`, `password`, `googleId`, `emailVerified`, `emailVerificationTokenHash`, `emailVerificationExpiresAt`, `passwordResetTokenHash`, `passwordResetExpiresAt`, `tokenVersion`, `role`, `source`, timestamps | `name` y `email` requeridos; `email` único; `password` opcional para cuentas solo Google y se hashea en hook `pre('save')`; `googleId` único/sparse; tokens de verificación/reset solo se guardan como hash con expiración y `select: false`; `tokenVersion` invalida JWT anteriores; `role` predeterminado a `user`; `source` distingue `live` de `seed`. |
+| `Product` / `products` | `name`, `description`, `category`, `price`, `imageURL`, `images[]`, `sku`, `isActive`, `stock`, `source`, timestamps | `name` y `price` requeridos; `category` por defecto `'Sin categoría'`; `images[]` admite hasta 5 imágenes con proveedor/key/url/metadatos; `sku` único/sparse; `isActive` filtra catálogo; índices compuestos para filtros/paginación e índice de texto ponderado `product_catalog_text`; `source` distingue datos reales de demo. La API valida con Zod y el webhook descuenta stock con actualización condicional dentro de una transacción. |
+| `Order` / `orders` | `userId`, `stripeSessionId`, `stripePaymentIntentId`, `stripeRefundId`, `items`, `totalAmount`, `refundedAmount`, `netAmount`, `currency`, `status`, `paymentStatus`, `refundStatus`, `inventoryStatus`, `source`, `lastStripeEventAt`, timestamps | `userId` es opcional para conservar checkout de invitado. Los artículos guardan copia de ID, nombre, precio unitario, cantidad y subtotal. `netAmount` = `totalAmount - refundedAmount`; `paymentStatus` y `refundStatus` reflejan webhooks, sincronización y reembolsos admin; `inventoryStatus` distingue `not_applied`, `committed` y `conflict`; `stripeRefundId` registra el último reembolso; `source` marca datos demo. |
+| `StripeEvent` / `stripeevents` | `eventId`, `eventType`, `orderId`, `stripeObjectId`, `status`, `reason`, `source`, `attempts`, `lastError`, `processedAt`, timestamps | `eventId` es único; guarda webhooks y acciones admin procesadas/ignoradas para que reintentos no repitan transiciones; `stripeObjectId`, `reason`, `source`, `attempts` y `lastError` explican y auditan la reconciliación. |
+| `Cart` / `carts` | `userId`, `items[{ productId, qty }]`, `expiresAt`, timestamps | Un carrito por usuario (índice único); TTL de 30 días (`expiresAt` con índice TTL); límites de 100 unidades por línea y 100 productos; los precios/stock se validan al consultar/checkout, no se confía en el cliente. |
 
-Los esquemas se encuentran en `backend/src/models/User.js`, `backend/src/models/Product.js`, `backend/src/models/Order.js` y `backend/src/models/StripeEvent.js`. Habilitan `timestamps`, agregando marcas de creación y actualización.
+Los esquemas se encuentran en `backend/src/models/User.js`, `backend/src/models/Product.js`, `backend/src/models/Order.js`, `backend/src/models/StripeEvent.js` y `backend/src/models/Cart.js`. Habilitan `timestamps`, agregando marcas de creación y actualización. `Product` declara índices para `isActive`/`category`/`source`/`createdAt`, `sku` único parcial y búsqueda de texto; `StripeEvent` registra también acciones administrativas idempotentes.
 
 ### Relaciones y consultas
 
@@ -344,7 +360,7 @@ Operaciones CRUD de producto:
 - Actualizar: `Product.findByIdAndUpdate(id, data, { new: true, runValidators: true })`.
 - Eliminar: `Product.findByIdAndDelete(id)`.
 
-La API valida los cambios con un esquema estricto y las actualizaciones de Mongoose activan `runValidators: true`. El catálogo público implementa búsqueda por texto (`q`), filtro por `category` y paginación (`page`/`limit`, máximo 50, por defecto 12); la administración tiene filtros y paginación propios (máximo 100). La ordenación pública es por `createdAt` descendente. No hay migraciones de esquema.
+La API valida los cambios con un esquema estricto y las actualizaciones de Mongoose activan `runValidators: true`. El catálogo público implementa búsqueda (`q`), filtro por `category` y paginación (`page`/`limit`, máximo 50, por defecto 12); una palabra usa prefijos en `name`/`category` y coincidencia parcial en `description`, mientras varias palabras usan el índice de texto ponderado `product_catalog_text`. La administración tiene filtros y paginación propios (máximo 100). La ordenación pública es por `createdAt` descendente. No hay migraciones de esquema; la migración `npm run migrate:images` solo copia imágenes al almacenamiento configurado y es idempotente por `provider`.
 
 ```mermaid
 erDiagram
@@ -377,35 +393,35 @@ El diagrama resume las colecciones principales; `products` y `users` son indepen
 
 ### Catálogo y detalle de producto
 
-- **Qué hace:** consulta productos con búsqueda, filtro de categoría y paginación sincronizados con la URL, y muestra tarjetas o página de detalle. Home y Header enlazan categorías/búsqueda a `/products`.
+- **Qué hace:** consulta productos activos con búsqueda, filtro de categoría y paginación sincronizados con la URL, y muestra tarjetas con galería/fallback o página de detalle con todas las imágenes. Home y Header enlazan categorías/búsqueda a `/products`.
 - **Frontend:** `frontend/src/pages/Products.jsx`, `frontend/src/pages/ProductDetail.jsx`, `frontend/src/components/home/*`, `frontend/src/components/ProductCard.jsx`.
 - **API:** `GET /api/products` (query `q`, `category`, `page`, `limit`) y `GET /api/products/:id`, declaradas en `backend/src/routes/products.js`.
-- **Persistencia:** documentos `Product`; el servicio usa `find` con filtros/paginación y `findById`.
-- **Límite:** la búsqueda es por regex escapada sobre nombre/descripción/categoría, no un motor de texto completo; no hay ordenación configurable por el usuario ni imágenes propias.
+- **Persistencia:** documentos `Product` con índices compuestos e índice de texto ponderado; búsqueda de una palabra por prefijos y de varias palabras por `$text`.
+- **Límite:** no hay ordenación configurable por el usuario; las imágenes se almacenan en Cloudinary, S3-compatible o memoria según `STORAGE_PROVIDER`.
 
 ### Registro, login y perfil
 
-- **Qué hace:** registro guarda una cuenta; login valida credenciales y recibe JWT; perfil muestra nombre/email almacenados en contexto.
-- **Frontend:** `frontend/src/pages/SignUp.jsx`, `frontend/src/pages/Login.jsx`, `frontend/src/pages/Profile.jsx`, `frontend/src/context/AuthContext.jsx`.
-- **Backend:** `POST /api/auth/signup`, `POST /api/auth/login`, `GET /api/auth/me`, controladores y `authService`.
-- **Rehidratación:** `/api/auth/me` valida el JWT y recupera el usuario desde MongoDB. Si el token no es válido o la cuenta fue eliminada, el frontend elimina la credencial local.
-- **Datos:** `User` con hash de contraseña, email único y role default.
-- **Límite:** no hay recuperación de contraseña, verificación de correo ni manejo de sesiones persistidas en servidor. El token sigue en `localStorage`, accesible al JavaScript del sitio; evaluar cookies `HttpOnly` implica diseñar también las defensas CSRF.
+- **Qué hace:** registro guarda una cuenta; login valida credenciales o ID token de Google y recibe JWT; perfil permite editar nombre, cambiar contraseña, verificar email y ver el historial de pedidos. También hay recuperación de contraseña por email.
+- **Frontend:** `frontend/src/pages/SignUp.jsx`, `frontend/src/pages/Login.jsx`, `frontend/src/pages/Profile.jsx`, `frontend/src/context/AuthContext.jsx`, `frontend/src/components/GoogleLoginButton.jsx`.
+- **Backend:** `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/auth/google`, `GET /api/auth/me`, `PATCH /api/auth/profile`, `POST /api/auth/change-password`, endpoints `verify-email/*` y `password-reset/*`; controladores, `authService`, `emailService` y `tokenService`.
+- **Rehidratación:** `/api/auth/me` valida el JWT y `tokenVersion` y recupera el usuario desde MongoDB. Si el token no es válido, la cuenta fue eliminada o la contraseña cambió, el frontend limpia la credencial local.
+- **Datos:** `User` con hash de contraseña, `googleId`, `emailVerified`, tokens hasheados de un solo uso y `tokenVersion`.
+- **Límite:** el token sigue en `localStorage`, accesible al JavaScript del sitio; evaluar cookies `HttpOnly` implica diseñar también las defensas CSRF. La entrega de emails depende de `EMAIL_PROVIDER` (Resend requiere credenciales).
 
 ### Carrito
 
-- **Qué hace:** agrupa productos en el cliente, incrementa `qty`, permite editar cantidades (`updateQuantity`), quitar/limpiar y calcula importe referencial.
-- **Frontend:** `frontend/src/context/CartContext.jsx`, acciones en `frontend/src/pages/Products.jsx`, `frontend/src/pages/ProductDetail.jsx` y `frontend/src/pages/Checkout.tsx`.
-- **Persistencia local:** `localStorage` bajo `cartItems`; al cargar valida estructura, descarta entradas inválidas y ajusta cantidades al stock/máximo de 100 por ítem.
-- **Backend/modelo:** no participa ni existe modelo de carrito; el servidor valida stock y precios al crear checkout.
-- **Límite:** no se sincroniza entre dispositivos, no reserva stock y el total local no es autoritativo para el cobro.
+- **Qué hace:** agrupa productos, permite editar cantidades (`updateQuantity`), quitar/limpiar y calcula importe referencial. Invitados usan `localStorage`; al iniciar sesión el carrito se sincroniza con el servidor (merge aditivo de cantidades limitadas).
+- **Frontend:** `frontend/src/context/CartContext.jsx`, acciones en `frontend/src/pages/Products.jsx`, `frontend/src/pages/ProductDetail.jsx` y `frontend/src/pages/Checkout.tsx`; el checkout muestra miniaturas/enlaces y usa `cartOwner`/`syncError`/`retrySync`.
+- **Persistencia local y remota:** `localStorage` bajo `cartItems` para invitados; `Cart` en MongoDB vía `GET/PUT/DELETE /api/cart`, con TTL de 30 días y límites de 100 unidades por línea y 100 productos distintos.
+- **Backend/modelo:** `cartService` valida productos activos, stock y cantidades antes de responder; el carrito remoto no es autoritativo para precios/stock y el checkout vuelve a validar en servidor.
+- **Límite:** no reserva stock; la sincronización requiere sesión y el total local sigue siendo referencial.
 
 ### Creación y gestión de productos
 
-- **Qué hace:** formulario común para crear o editar con nombre, descripción, categoría (datalist), precio, imagen y stock; catálogo/detalle ofrecen eliminar.
-- **Frontend:** `frontend/src/pages/ProductForm.jsx`, `frontend/src/pages/Products.jsx`, `frontend/src/pages/ProductDetail.jsx`; los controles de gestión solo se renderizan si `user.role === 'admin'`.
-- **Backend:** `POST`, `PUT`, `DELETE /api/products...`, protegidos por `isAuth`, `isAdmin` y validación Zod.
-- **Datos:** modelo `Product` con `category` por defecto.
+- **Qué hace:** formulario común para crear o editar con nombre, descripción, categoría (datalist), precio, múltiples imágenes (hasta 5), SKU, stock y `isActive`; catálogo/detalle ofrecen eliminar y galería/fallback.
+- **Frontend:** `frontend/src/pages/ProductForm.jsx`, `frontend/src/pages/Products.jsx`, `frontend/src/pages/ProductDetail.jsx`, `frontend/src/components/ProductCard.jsx`; los controles de gestión solo se renderizan si `user.role === 'admin'`.
+- **Backend:** `POST`, `PUT`, `DELETE /api/products...` y `POST/DELETE /api/products/images`, protegidos por `isAuth`, `isAdmin` y validación Zod. Las imágenes pasan por `storageService` (`cloudinary`/`s3`/`memory`).
+- **Datos:** modelo `Product` con `category` por defecto, `images[]`, `sku` único/sparse e `isActive`; índices para filtros y búsqueda.
 - **Autorización:** el backend exige rol `admin` y `isAdmin` lo verifica contra MongoDB en cada solicitud. El registro público no permite asignar ese rol; una cuenta existente se promueve mediante el script local `backend/scripts/grant-admin.js`.
 
 ### Pago con Stripe Checkout
@@ -413,8 +429,9 @@ El diagrama resume las colecciones principales; `products` y `users` son indepen
 - **Qué hace:** el navegador envía IDs de productos y cantidades; el backend consulta los datos vigentes del catálogo y devuelve una sesión Stripe para redirección.
 - **Frontend:** `frontend/src/pages/Checkout.tsx` obtiene Stripe.js con `VITE_STRIPE_PUBLISHABLE_KEY`, permite ajustar cantidades según stock, llama a `/payments/create-checkout-session`, conserva `pendingOrderId` en `sessionStorage` y ejecuta `redirectToCheckout`. `Success.jsx` consulta `/payments/orders/:orderId/status` y `Cancel.jsx` limpia el pending.
 - **Backend:** `backend/src/controllers/paymentController.js` delega en `backend/src/services/checkoutService.js`. El servicio carga los productos con Mongoose, verifica stock disponible y crea la sesión Stripe Node con nombre y precio de MongoDB, método `card`, modo `payment`, moneda `CLP` y URLs de retorno basadas en `Origin`. `optionalAuth` asocia `userId` cuando hay token válido.
-- **Persistencia:** se guarda una orden pendiente con instantánea de artículos e importes; `StripeEvent` registra IDs de eventos procesados. La consulta de estado es puntual, con polling de hasta 60 segundos hasta estado terminal, y solo es accesible para el dueño de pedidos con `userId`.
-- **Límites:** el backend no confía en nombre o precio del navegador y comprueba disponibilidad al crear la sesión; el stock se descuenta en transacción al confirmar el pago. Si no alcanza, se marca `inventoryStatus: conflict` y no se surte el pedido; la devolución del pago requiere un proceso futuro. No hay historial de pedidos para clientes.
+- **Persistencia:** se guarda una orden pendiente con instantánea de artículos e importes; `StripeEvent` registra eventos procesados/ignorados y IDs de objeto Stripe para trazabilidad. La consulta de estado es puntual, con polling de hasta 60 segundos hasta estado terminal, y solo es accesible para el dueño de pedidos con `userId`; los usuarios autenticados tienen historial paginado en `GET /api/orders`.
+- **Reconciliación y reembolsos:** `GET /api/admin/payments/reconciliation` lista pendientes y conflictos; `POST /api/admin/orders/:orderId/reconcile` reintenta la conciliación, `.../resolve-inventory` reintenta el descuento de stock si vuelve a haber existencias y `.../refund` emite reembolsos parciales/totales idempotentes con Stripe.
+- **Límites:** el backend no confía en nombre o precio del navegador y comprueba disponibilidad al crear la sesión; el stock se descuenta en transacción al confirmar el pago. Si no alcanza, se marca `inventoryStatus: conflict` y se resuelve desde admin (reintentar stock o reembolsar). El historial del cliente solo incluye sus propios pedidos.
 
 La construcción de las líneas de pago en `backend/src/services/checkoutService.js` usa nombre y precio del catálogo consultado:
 
@@ -431,7 +448,7 @@ El navegador solo envía `productId` y `quantity`; el servicio rechaza IDs sin p
 
 ### Capacidades que no aparecen implementadas
 
-Existe administración de pedidos, clientes, productos, pagos, reportes y sincronización para roles `admin`, y el catálogo tiene categorías/búsqueda/paginación. No hay historial de compras para clientes, cálculo de envío/impuestos, descuentos, reseñas, recuperación de acceso ni notificaciones de correo. La consulta puntual del estado del pedido sigue disponible con control de propiedad; el historial del cliente sigue pendiente.
+Existe administración de pedidos, clientes, productos, pagos, reembolsos, reportes, reconciliación y sincronización para roles `admin`; el catálogo tiene categorías/búsqueda/paginación; los clientes tienen perfil, historial de pedidos, verificación de email y recuperación de contraseña. No hay cálculo de envío/impuestos, descuentos, reseñas, cupones, listas de deseos ni panel de notificaciones. La entrega de correo requiere configurar un proveedor y credenciales reales.
 
 ---
 
@@ -444,27 +461,29 @@ Esta sección describe lo encontrado en el código y recomendaciones defensivas;
 | Medida | Evidencia y alcance |
 |---|---|
 | Hash de contraseña | `backend/src/models/User.js` aplica `bcrypt.hash(password, 10)` y compara con `bcrypt.compare`. |
-| JWT firmado | `backend/src/services/authService.js` firma `id` y `role` con `JWT_SECRET` y expiración de dos horas. |
-| Verificación de token | `backend/src/middleware/auth.js` acepta `Authorization: Bearer ...` y responde 401 ante ausencia o invalidez. |
+| JWT firmado | `backend/src/services/authService.js` firma `id`, `role` y `tv` (`tokenVersion`) con `JWT_SECRET` y expiración de dos horas; cambios de contraseña invalidan tokens anteriores. |
+| Verificación de token | `backend/src/middleware/auth.js` acepta `Authorization: Bearer ...`, valida `tokenVersion` contra MongoDB y responde 401 ante ausencia, invalidez o revocación. |
+| Cabeceras y límites | `securityHeaders` añade `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` y `Permissions-Policy`; el parser JSON limita a 100 KB (7 MB solo para imágenes) y responde `413`. |
+| Tokens de cuenta | Verificación de email (24 h) y reset (1 h) usan tokens aleatorios de 32 bytes, se guardan solo como hash SHA-256, son de un solo uso y la solicitud de reset responde de forma genérica. |
 | Protección de escritura de productos y admin | Las rutas `POST`, `PUT` y `DELETE` y todo `/api/admin/*` incorporan `isAuth` y `isAdmin`; `isAdmin` relee el rol desde MongoDB en cada solicitud. |
 | CORS con lista configurable | El servidor permite orígenes predeterminados, `CORS_ALLOWED_ORIGINS` y previews Netlify opcionales; deniega otros orígenes con `403`. Las solicitudes sin `Origin` también se aceptan. Expone solo los headers de exportación necesarios. |
-| Rate limiting | Login, signup y checkout limitan por IP con ventana configurable; responden `429` y `Retry-After`. El almacenamiento es en memoria y por instancia. |
-| Secretos por entorno | Se referencian `MONGO_URI`, `JWT_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, CORS y rate limits; `.gitignore` raíz y de backend ignoran `.env` y variantes, excepto la plantilla `.env.example`; `frontend/.gitignore` ignora `.env`. |
+| Rate limiting | Login, signup, Google, cambio de contraseña, verificación/reset y checkout limitan por IP con ventana configurable; responden `429` y `Retry-After`. El almacenamiento es en memoria y por instancia. |
+| Secretos por entorno | Se referencian `MONGO_URI`, `JWT_SECRET`, `STRIPE_*`, CORS, rate limits, `GOOGLE_CLIENT_ID`, `EMAIL_*`, `APP_URL`, `RESEND_API_KEY`, `STORAGE_PROVIDER`, `CLOUDINARY_*` y `S3_*`; `.gitignore` raíz y de backend ignoran `.env` y variantes, excepto la plantilla `.env.example`; `frontend/.gitignore` ignora `.env`. |
 | Validación de entrada | Zod valida body, params y query en auth, productos, catálogo, admin, checkout y webhook de configuración. IDs, números, fechas, enums, longitudes y listas tienen reglas; los formularios HTML son solo una capa de UX. |
 | Consulta de estado con propiedad | `getStatus` oculta con `404` pedidos con `userId` ajeno; `Success.jsx` rechaza un `orderId` de URL distinto al pending de la sesión. |
 
 ### Riesgos y aspectos no observados
 
 1. **Revocación de administrador:** `isAdmin` consulta el rol actual en MongoDB en cada solicitud, por lo que una degradación se aplica en la siguiente petición protegida aunque el JWT conserve el claim anterior. El claim se sobrescribe con el rol vigente.
-2. **Pago válido sin stock suficiente:** se permiten sesiones concurrentes para las últimas unidades, pero el webhook descuenta atómicamente al confirmar. El pago que no alcance stock queda marcado para revisión y requiere un futuro flujo de devolución; para evitar ventas negativas, no se marca como surtible.
+2. **Pago válido sin stock suficiente:** se permiten sesiones concurrentes para las últimas unidades, pero el webhook descuenta atómicamente al confirmar. El pago que no alcance stock queda marcado como conflicto para revisión; el admin puede reintentar el descuento si hay existencias o emitir un reembolso total/parcial idempotente. No se marca como surtible si persiste el conflicto.
 3. **Consulta de pago pendiente:** el webhook firmado actualiza el estado e ignora eventos repetidos. `Success.jsx` lee `pendingOrderId` de `sessionStorage`, rechaza un `orderId` de URL distinto, consulta `GET /api/payments/orders/:orderId/status`, sondea hasta 60 segundos y limpia el carrito solo cuando el estado es `paid`; `Cancel.jsx` elimina el pending.
-4. **Controles de autenticación limitados:** hay validación de longitudes/formato/rangos e IDs con Zod, pero no política de fortaleza de contraseña, verificación de email ni recuperación de acceso. El rate limiting es en memoria por IP y no se comparte entre instancias.
+4. **Controles de autenticación:** hay validación de longitudes/formato/rangos e IDs con Zod, verificación de email y recuperación de acceso; no hay política de fortaleza de contraseña más allá de la longitud mínima ni MFA. El rate limiting es en memoria por IP y no se comparte entre instancias; la entrega de emails depende de un proveedor configurado.
 5. **Token en `localStorage`:** permite rehidratar la sesión mediante `/api/auth/me`, pero queda accesible al JavaScript de la página. Una vulnerabilidad XSS podría exponerlo. La cookie `HttpOnly`, `Secure`, `SameSite` reduciría ese acceso, pero requiere diseñar también protecciones CSRF; no se cambia el modelo de almacenamiento en esta implementación.
 6. **Logs del servidor sin estructura:** las respuestas de errores internos son genéricas en producción, pero los errores `5xx` todavía se registran con `console.error`. Al incorporar logging estructurado, se debe mantener la redacción de secretos y datos personales.
 7. **CORS y URLs de retorno:** CORS no reemplaza autorización ni protección contra llamadas no navegador. El endpoint de pago usa el header `Origin` para formar `success_url`/`cancel_url`; conviene usar dominios permitidos/configurados, no confiar en un valor entrante.
-8. **Controles operativos ausentes:** fuera del rate limiting de auth/checkout no se observan Helmet/CSP, logging estructurado, límites explícitos de JSON ni almacenamiento distribuido de rate limit. Las cabeceras de seguridad y la observabilidad siguen pendientes.
+8. **Controles operativos parciales:** hay cabeceras de seguridad básicas, límite de JSON y rate limiting en auth/checkout; no hay CSP completa, logging estructurado, rate limit distribuido, antivirus/validación profunda de imágenes ni almacenamiento distribuido de sesiones.
 9. **Validación de configuración de pagos y CORS:** `validateConfig()` detiene el arranque si faltan `MONGO_URI`/`JWT_SECRET`, el `PORT` es inválido o `CORS_ALLOWED_ORIGINS` contiene orígenes mal formados; si cualquiera de las claves Stripe está definida, exige también la otra para evitar un flujo de pagos incompleto.
-10. **Revocación del JWT:** logout elimina el token del almacenamiento del navegador y el header Axios, pero no invalida un JWT copiado antes del cierre de sesión; el backend lo acepta hasta su expiración de dos horas.
+10. **Revocación del JWT:** logout elimina el token del almacenamiento del navegador y el header Axios; un cambio de contraseña incrementa `tokenVersion` y revoca todos los tokens anteriores, pero un logout aislado no invalida un JWT copiado antes del cierre de sesión, que el backend acepta hasta su expiración de dos horas.
 
 ---
 
@@ -566,6 +585,23 @@ CORS_ALLOW_NETLIFY_PREVIEWS=false
 RATE_LIMIT_WINDOW_MS=900000
 AUTH_RATE_LIMIT_MAX=20
 CHECKOUT_RATE_LIMIT_MAX=30
+STORAGE_PROVIDER=cloudinary
+CLOUDINARY_CLOUD_NAME=<CLOUD_NAME>
+CLOUDINARY_API_KEY=<API_KEY>
+CLOUDINARY_API_SECRET=<API_SECRET>
+CLOUDINARY_FOLDER=ecommerce/products
+S3_ENDPOINT=<ENDPOINT_R2_O_S3>
+S3_REGION=auto
+S3_BUCKET=<BUCKET>
+S3_ACCESS_KEY_ID=<ACCESS_KEY_ID>
+S3_SECRET_ACCESS_KEY=<SECRET_ACCESS_KEY>
+S3_PUBLIC_URL=<URL_PUBLICA>
+S3_FOLDER=ecommerce/products
+GOOGLE_CLIENT_ID=<GOOGLE_CLIENT_ID>
+EMAIL_PROVIDER=console
+EMAIL_FROM=no-reply@example.com
+APP_URL=http://localhost:5173
+RESEND_API_KEY=<RESEND_API_KEY>
 ```
 
 **`frontend/.env`**
@@ -573,7 +609,10 @@ CHECKOUT_RATE_LIMIT_MAX=30
 ```dotenv
 VITE_API_URL=http://localhost:5173/api
 VITE_STRIPE_PUBLISHABLE_KEY=<CLAVE_PUBLICABLE_STRIPE>
+VITE_GOOGLE_CLIENT_ID=<GOOGLE_CLIENT_ID>
 ```
+
+`STORAGE_PROVIDER` admite `cloudinary` (requiere las tres claves de Cloudinary), `s3` (requiere endpoint, bucket y credenciales compatibles con S3/R2) o `memory` (solo pruebas). `EMAIL_PROVIDER` admite `console`, `resend` (requiere `RESEND_API_KEY` y `EMAIL_FROM`) o `none`; por defecto es `console` en desarrollo y `none` en producción. `APP_URL` debe ser una URL http(s) y se usa para construir enlaces de verificación/recuperación. `S3_PUBLIC_URL` es opcional si el bucket es público; el adaptador S3 implementa SigV4 sin AWS SDK.
 
 Con el valor propuesto para `VITE_API_URL`, el servidor Vite recibe llamadas `/api/...` y el proxy de `frontend/vite.config.js` las reenvía a `http://localhost:5000`. Alternativamente, usar `http://localhost:5000/api` como base URL para llamar al backend directamente. Las variables `VITE_*` se incorporan al bundle del cliente y no deben contener secretos. La clave secreta de Stripe y `JWT_SECRET` deben permanecer exclusivamente en backend.
 
@@ -608,6 +647,7 @@ Scripts declarados:
 | Backend | `npm run typecheck` | Verifica con `tsc --noEmit` los módulos TypeScript. |
 | Backend | `npm run admin:grant -- <email> --confirm-email=<email>` | Promueve una cuenta existente a administradora. |
 | Backend | `npm run seed` / `npm run seed:clear` | Crea/elimina datos demo con `source: seed`. |
+| Backend | `npm run migrate:images` | Migra imágenes al almacenamiento configurado; reanudable, idempotente por imagen y sin borrar originales. |
 | Frontend | `npm run dev` | Inicia Vite. |
 | Frontend | `npm run lint` | Analiza `src/` y aplica reglas de React Hooks con ESLint. |
 | Frontend | `npm run build` | Compila assets de producción a `dist`. |
@@ -647,11 +687,11 @@ El build de frontend es estático y debe desplegarse junto con una API accesible
 
 ### Decisiones y compromisos actuales
 
-- MongoDB permite documentos flexibles; los pedidos usan transacciones multi-documento para confirmar pago e inventario, pero el catálogo no usa índices de texto completo ni migraciones.
-- El carrito persistente en `localStorage` simplifica la demo y sobrevive recargas, pero no se sincroniza entre dispositivos ni es confiable para precios/stock; el checkout valida en servidor.
+- MongoDB permite documentos flexibles; los pedidos usan transacciones multi-documento para confirmar pago e inventario, y el catálogo usa índices compuestos y de texto ponderado para filtros/búsqueda.
+- El carrito es híbrido: `localStorage` para invitados y `Cart` en MongoDB para usuarios autenticados, con TTL de 30 días; el servidor valida precios/stock en cada consulta y checkout.
 - Los controles de admin condicionales en React son solo una decisión de presentación. La autorización se impone en backend y `isAdmin` verifica el rol actual en MongoDB.
-- Stripe Checkout delega la captura de datos de tarjeta al proveedor; el backend valida importes/moneda/stock y el webhook firmado con idempotencia confirma el evento. El flujo de devolución ante conflicto sigue pendiente.
-- Las variables de entorno separan credenciales del código, existe `.env.example` y `validateConfig()` detiene el arranque ante falta de `MONGO_URI`/`JWT_SECRET`, `PORT` inválido, CORS mal formado o configuración Stripe incompleta cuando se habilita algún pago.
+- Stripe Checkout delega la captura de datos de tarjeta al proveedor; el backend valida importes/moneda/stock y el webhook firmado con idempotencia confirma el evento. La reconciliación, los conflictos de inventario y los reembolsos se gestionan desde admin con eventos idempotentes.
+- Las variables de entorno separan credenciales del código, existe `.env.example` y `validateConfig()` detiene el arranque ante falta de `MONGO_URI`/`JWT_SECRET`, `PORT` inválido, CORS mal formado, configuración Stripe incompleta, almacenamiento/email/Google mal configurados.
 
 Ejemplos reales de seguridad:
 
@@ -680,15 +720,15 @@ Prioridad sugerida: **P0** bloquea seguridad/integridad de una operación; **P1*
 | P0 (completado) | Calcular precio en servidor | El checkout acepta IDs y cantidades, carga productos desde MongoDB, valida disponibilidad y construye los `line_items` con precios del catálogo. Falta reservar o descontar stock de forma atómica al avanzar el flujo de pago. |
 | P0 (completado) | Confirmar pago y persistir pedidos | El checkout crea un `Order` pendiente; el webhook firmado valida importe/moneda e idempotencia y actualiza su estado. `/success` consulta el estado persistido y no trata la redirección como evidencia de pago. |
 | P0 (completado) | Autorizar administración por rol | Middleware `isAdmin` protege escrituras y todas las rutas `/api/admin/*`; el registro público asigna `user`; un script local promueve cuentas existentes. `isAdmin` consulta MongoDB en cada solicitud y aplica promociones/revocaciones de inmediato. |
-| P1 (implementado) | Validación de servidor | Esquemas Zod para registro, login, productos, catálogo, administración, checkout, params y query; validan IDs, longitudes, números, fechas, enums y cantidades. Queda pendiente una política de contraseña más estricta y verificación de email. |
+| P1 (implementado) | Validación de servidor | Esquemas Zod para registro, login, perfil, cuenta, productos, catálogo, carrito, administración, checkout, params y query; validan IDs, longitudes, números, fechas, enums y cantidades. Verificación de email y recuperación de contraseña implementadas; queda pendiente una política de contraseña más estricta. |
 | P1 (implementado) | Manejo uniforme de errores | Errores Stripe y validaciones pasan por `errorHandler`; respuestas `{ message, errors? }` con códigos HTTP consistentes y mensajes internos genéricos en producción. |
 | P1 (implementado) | Mejorar sesión y rehidratación | `GET /api/auth/me` rehidrata el usuario con un JWT válido; `401` limpia la sesión local; fallos de red exponen `authError`/`retryAuth`; logout elimina el header Axios. Evaluar más adelante cookie segura y defensas CSRF según los requisitos. |
-| P1 (parcialmente implementado) | Endurecer configuración y abuso | `validateConfig()` valida variables obligatorias, `PORT`, CORS y coherencia de claves Stripe; hay rate limit en auth/checkout y CORS configurable con rechazo `403`. Faltan Helmet/CSP, límite explícito de JSON, logging estructurado y rate limit distribuido. |
-| P0 (implementado) | Sincronizar inventario | Descontar el stock dentro de la transacción que confirma el pedido; pagos fallidos/expirados no cambian existencias. Un conflicto de stock se registra para revisión. |
+| P1 (parcialmente implementado) | Endurecer configuración y abuso | `validateConfig()` valida variables obligatorias, `PORT`, CORS, Stripe, almacenamiento, email y `APP_URL`; hay rate limit en auth/checkout, cabeceras de seguridad, límite JSON de 100 KB (7 MB imágenes) y rechazo `413`/`403`. Faltan CSP completa, logging estructurado y rate limit distribuido. |
+| P0 (implementado) | Sincronizar inventario | Descontar el stock dentro de la transacción que confirma el pedido; pagos fallidos/expirados no cambian existencias. Un conflicto de stock se registra y el admin puede reintentar el descuento o reembolsar. |
 | P2 (implementado) | Estados de carga y error en flujos críticos | Autenticación, catálogo, formularios de producto, CRUD y checkout muestran progreso y errores recuperables; el catálogo tiene estado vacío y el detalle distingue `404` de carga. |
 | P2 (implementado) | Accesibilidad y responsive de flujos críticos | Login, registro y formulario de producto tienen etiquetas asociadas; catálogo y acciones adaptan su layout a móvil, con foco visible y controles con nombre accesible. |
-| P2 (implementado) | Persistir carrito | Guardado en `localStorage` con límites de stock/máximo 100, edición de cantidades y cálculo referencial; el checkout valida inventario/precios actuales en servidor. No se sincroniza entre dispositivos. |
-| P2 (implementado) | Escalar catálogo | Catálogo público con búsqueda, filtro de categoría y paginación (`page`/`limit` máx. 50); administración con filtros/paginación máx. 100. Queda pendiente optimizar búsqueda con índices de texto y validar URLs de imagen. |
+| P2 (implementado) | Persistir carrito | Carrito híbrido: `localStorage` para invitados, `Cart` en MongoDB con TTL de 30 días y sincronización al iniciar sesión; límites de 100 unidades/línea y 100 productos; el checkout valida inventario/precios en servidor. |
+| P2 (implementado) | Escalar catálogo | Catálogo público con búsqueda por prefijos/índice de texto ponderado, filtro de categoría, índices compuestos y paginación (`page`/`limit` máx. 50); administración con filtros/paginación máx. 100. Imágenes en Cloudinary/S3/memoria con migración S3 idempotente. |
 | P2 (implementado) | Reforzar actualización Mongoose | `runValidators` activo en actualizaciones, allowlist Zod estricta, validaciones de query y sincronización/export con límites; el esquema Mongoose de `Product` replica las invariantes de Zod (precio entero positivo, stock entero no negativo, longitudes, categoría requerida y trim) para escrituras directas. |
 | P3 (parcialmente implementado) | Automatizar calidad | CI por Pull Request y push a `main`, lint/typecheck/pruebas en backend y frontend, build de frontend y pruebas de admin/sync/readiness/scripts. Evaluar formato automático y cobertura. |
 | P3 (implementado) | Mejorar mantenibilidad | `README`, `DOCUMENTACION_TECNICA.md` y `.github/copilot-instructions.md` sincronizados con stack, scripts, seed, API admin, catálogo, auth y limitaciones actuales. |

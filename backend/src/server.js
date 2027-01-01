@@ -5,8 +5,12 @@ import productRoutes from './routes/products.js';
 import paymentRoutes from './routes/payments.js';
 import stripeWebhookRoutes from './routes/stripeWebhook.js';
 import adminRoutes from './routes/admin.js';
+import cartRoutes from './routes/cart.js';
+import orderRoutes from './routes/orders.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { securityHeaders } from './middleware/securityHeaders.js';
 import { HttpError } from './errors/HttpError.js';
+import { IMAGE_UPLOAD_JSON_LIMIT, JSON_BODY_LIMIT } from './config/requestLimits.js';
 import { config, validateConfig } from './config/config.ts';
 import { connectDB, isDatabaseReady } from './config/db.js';
 import { fileURLToPath } from 'node:url';
@@ -29,6 +33,8 @@ export const allowedOrigins = new Set([
   ...configuredAllowedOrigins
 ]);
 
+app.use(securityHeaders);
+
 app.use(cors({
   origin: (origin, callback) => {
     const isNetlifyPreview = process.env.CORS_ALLOW_NETLIFY_PREVIEWS === 'true'
@@ -46,7 +52,9 @@ app.use(cors({
 
 // Stripe signs the exact request bytes, so the webhook must run before JSON parsing.
 app.use('/api/payments/webhook', stripeWebhookRoutes);
-app.use(express.json());
+// Image uploads carry base64 content; all other JSON routes keep the smaller limit.
+app.use('/api/products/images', express.json({ limit: IMAGE_UPLOAD_JSON_LIMIT }));
+app.use(express.json({ limit: JSON_BODY_LIMIT }));
 
 export const createReadinessHandler = (isReady = isDatabaseReady) => (_req, res) => {
   if (!isReady()) {
@@ -64,6 +72,8 @@ app.use('/api/auth', authRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/cart', cartRoutes);
+app.use('/api/orders', orderRoutes);
 
 app.use((_req, _res, next) => {
   next(new HttpError(404, 'Ruta no encontrada.'));

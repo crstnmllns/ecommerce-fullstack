@@ -31,6 +31,15 @@ export const getAdminPayments = (params, options) =>
 export const syncHistoricalStripe = () =>
   api.post('/admin/payments/sync-historical').then(({ data }) => data);
 
+export const getAdminReconciliation = (options) =>
+  api.get('/admin/payments/reconciliation', withSignal(options)).then(({ data }) => data);
+
+export const resolveAdminOrderInventory = (orderId) =>
+  api.post(`/admin/orders/${orderId}/resolve-inventory`).then(({ data }) => data);
+
+export const refundAdminOrder = (orderId, payload) =>
+  api.post(`/admin/orders/${orderId}/refund`, payload).then(({ data }) => data);
+
 export const downloadAdminOrders = async (params) => {
   const response = await api.get(`/admin/reports/export${toQuery(params)}`, {
     responseType: 'blob'

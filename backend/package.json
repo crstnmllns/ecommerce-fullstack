@@ -15,6 +15,7 @@
     "admin:grant": "tsx scripts/grant-admin.js",
     "seed": "tsx scripts/seed.js",
     "seed:clear": "tsx scripts/seed.js --clear",
+    "migrate:images": "tsx scripts/migrate-images-to-s3.js",
     "lint": "eslint src test"
   },
   "dependencies": {

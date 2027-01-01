@@ -2,15 +2,28 @@ import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import { HttpError } from '../errors/HttpError.js';
 
-export const isAuth = (req, res, next) => {
+export const isAuth = async (req, _res, next) => {
   const token = req.headers.authorization?.split(' ')[1];
   if (!token) return next(new HttpError(401, 'Sin token.'));
+
+  let decoded;
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = decoded;
-    next();
+    decoded = jwt.verify(token, process.env.JWT_SECRET);
   } catch {
-    next(new HttpError(401, 'Token inválido.'));
+    return next(new HttpError(401, 'Token inválido.'));
+  }
+
+  try {
+    const user = await User.findById(decoded.id);
+    if (!user) return next(new HttpError(401, 'La sesión ya no es válida.'));
+    if ((Number(decoded.tv) || 0) !== (Number(user.tokenVersion) || 0)) {
+      return next(new HttpError(401, 'La sesión ya no es válida.'));
+    }
+
+    req.user = { ...decoded, role: user.role };
+    return next();
+  } catch (error) {
+    return next(error);
   }
 };
 
